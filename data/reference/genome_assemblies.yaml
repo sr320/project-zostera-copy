@@ -3,10 +3,11 @@
 # are the ones the hosts report (JGI's file API, Figshare's API, NCBI). Nothing
 # has been downloaded yet, so no MD5 here has been confirmed against a file.
 #
-# herring's `fetch-reference` reads NCBI only. This project's primary reference
-# is at JGI and the California assemblies are on Figshare, so the vendored
-# command needs a source per assembly (`source:` below) before it can build
-# these bundles.
+# `zostera fetch-reference` builds a bundle from any entry, by its `source:`
+# (ncbi, figshare or jgi_phytozome). For figshare and jgi_phytozome it takes
+# the files listed here by role (genome; gene_exons_gff3 or genes_gff3; readme
+# and data_policy), and refuses to fetch when the host's current name, size or
+# MD5 for one of them differs from what is registered here.
 version: "0.1.0"
 
 assemblies:
@@ -26,6 +27,7 @@ assemblies:
     annotated: true
     source: jgi_phytozome
     phytozome_genome_id: 668
+    jgi_organism: Zmarina
     portal: "https://data.jgi.doe.gov/refine-download/phytozome?organism=Zmarina"
     doi: "10.25585/1487798"
     data_policy: "JGI: Unrestricted; read Zmarina_668_v3.1.DataReleasePolicy.html after download"

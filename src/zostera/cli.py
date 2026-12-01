@@ -1,4 +1,4 @@
-"""`zostera` command line. The mirror command is vendored from project-herring-copy
+"""`zostera` command line. Both commands are adapted from project-herring-copy
 (VENDORED_FROM_HERRING.md)."""
 from __future__ import annotations
 
@@ -128,3 +128,67 @@ def mirror_fastq_cmd(accessions, dest, staging, source, jobs, threads, tmp, rate
         sys.exit(1)
 
 
+
+
+@main.command("fetch-reference")
+@click.option("--assembly", default=None,
+              help="Assembly id or accession from data/reference/genome_assemblies.yaml (default: the one marked default).")
+@click.option("--dest", default=None, type=click.Path(file_okay=False),
+              help="Bundle directory (default: $ZOSTERA_REFERENCE/<NAME>, else data/reference/<NAME>).")
+@click.option("--plan", "plan_only", is_flag=True,
+              help="Show what would be fetched, with the hosts' MD5s; download nothing. Needs no login.")
+@click.option("--check", "check_only", is_flag=True, help="Verify an existing bundle against its provenance.")
+def fetch_reference_cmd(assembly, dest, plan_only, check_only):
+    """Fetch, MD5-verify and derive a reference bundle (genome, annotation, chrom.sizes, gene BEDs).
+
+    The source is the assembly's `source:` in the registry: NCBI, Figshare, or
+    JGI Phytozome. JGI needs a login to download: set ZOSTERA_JGI_TOKEN to your
+    JGI API token, or put the files in the bundle directory yourself.
+    """
+    from http.client import HTTPException
+
+    from zostera.reference import (
+        ReferenceError,
+        bundle_name,
+        check_bundle,
+        default_bundle_dir,
+        fetch_bundle,
+        plan_bundle,
+        resolve_assembly,
+    )
+
+    repo = _repo()
+    try:
+        record = resolve_assembly(repo, assembly)
+        target = Path(dest) if dest else default_bundle_dir(repo, bundle_name(record))
+        if check_only:
+            problems = check_bundle(target)
+            for p in problems:
+                click.echo(click.style(f"problem: {p}", fg="red"))
+            if problems:
+                sys.exit(1)
+            click.echo(f"ok: {target} matches its provenance")
+            return
+        if plan_only:
+            plan = plan_bundle(repo, assembly)
+            click.echo(f"{record['assembly_id']} ({plan['source']}) -> {target}")
+            for f in plan["files"]:
+                note = f"  [JGI: {f.get('status') or 'status unknown'}, login needed]" if f.get("needs_token") else ""
+                click.echo(f"  {f['local']:12} {f['md5']}  {f['url']}{note}")
+            return
+        prov = fetch_bundle(repo, assembly, dest=target, log=click.echo)
+    except ReferenceError as exc:
+        raise click.ClickException(str(exc)) from None
+    except (OSError, HTTPException, ValueError) as exc:
+        raise click.ClickException(f"could not read from the source (retried): {exc}") from None
+
+    click.echo(f"\n{prov['assembly_id']}: {prov['sequences']:,} sequences, {prov['genome_length'] / 1e6:.1f} Mb")
+    for name, n in prov["feature_counts"].items():
+        click.echo(f"  {name:6} {n:>9,}")
+    if prov["annotation_release_matches_registry"] is False:
+        click.echo(click.style(
+            f"\nThe GTF says {prov['gtf_header'].get('annotation-source')!r}, not the registered "
+            f"{prov['registered_annotation_release']!r}. Update genome_assemblies.yaml before using this bundle.",
+            fg="red"))
+        sys.exit(1)
+    click.echo(f"\nWrote {target}/reference_provenance.json")
