@@ -83,10 +83,11 @@ across Zosteraceae) for testing whether copy number tracks expression.
 
 | Assembly | Source | Level | Use |
 |---|---|---|---|
-| *Z. marina* v3.1 (Finnish clone) | Phytozome / ORCAE; reads in PRJNA701932. Not listed as an NCBI assembly on 2026-12-01; location and licence to confirm | Chromosome (6), annotated | Primary reference for all samples |
+| *Z. marina* v3.1 (Finnish clone; Ma et al. 2021) | JGI Phytozome genome 668 (`Zmarina_668_v3.1`), Unrestricted, free JGI login needed; not an NCBI assembly. Reads in PRJNA701932. The ORCAE address in the paper no longer answers | Chromosome (6 plus 304 scaffolds, 260.5 Mb), 21,483 genes | Primary reference for all samples |
+| Organelles | NCBI: chloroplast NC_036014.1; mitochondrion NC_035345.1 (a 2023 two-chromosome version is OR336317.1, OR336318.1) | Complete | Decoys in the alignment reference |
 | Zosma_marina.v.2.1 (GCA_001185155.1) | NCBI, annotated | Scaffold | Coordinate lookup for published loci only |
 | laZosMari18 p1.1 and a1.1 (GCA_059996175.1, GCA_059996145.1) | NCBI, 2026-08; Canada | Scaffold, haplotype pair, no annotation | Second Atlantic-side haplotypes; pangenome |
-| California assemblies from PRJNA1237350 (7 *Z. marina*, *Z. pacifica*, hybrid) | Not at NCBI on 2026-12-01; find the authors' release, or assemble from the PacBio and ONT reads | — | Pacific reference; **truth set**; pangenome |
+| California assemblies (Moore et al. 2025): 7 *Z. marina*, 2 *Z. pacifica*, 1 hybrid as two haplotypes | Figshare, CC BY 4.0, no login (doi:10.6084/m9.figshare.28702679, .28710650, .28710710); not at NCBI | Chromosome-scale: Zmar913-Mar3, Zpac1022-Sio2, both hybrid haplotypes. Contig-level: the other six *Z. marina* and one *Z. pacifica*. All annotated (Helixer) | Pacific reference (Zmar913-Mar3); **truth set**; pangenome |
 
 ### Consequences for design
 
@@ -330,7 +331,7 @@ cost per sample.
 
 | Phase | Work | Deliverable |
 |---|---|---|
-| 0. Inventory | Metadata curation; literature review (eelgrass genome papers, the source study for each dataset, published SV/CNV loci, candidate gene families); locate v3.1 and the California assemblies | `metadata/samples.tsv`; reference list; candidate list |
+| 0. Inventory | Metadata curation; literature review (eelgrass genome papers, the source study for each dataset, published SV/CNV loci, candidate gene families); build the reference bundles listed in `data/reference/genome_assemblies.yaml` | `metadata/samples.tsv`; reference list; candidate list |
 | 0b. Mirror | Create the gannet directory; vendor `mirror-fastq` from herring with the project-list change; nightly mirror from raven | All included FASTQ on gannet with ledgers |
 | 1. Pilot | Reference bundle with organelle decoys; ~40 samples spanning every study aligned on raven; one small study end to end on `ckpt-all` through the rolling window, including the clear step | Working workflow; cost per sample; proof that the Hyak budget holds |
 | 2. Validation | Truth set from long reads; downsampling; ramet concordance; genet assignment | Sensitivity and FDR by type, size and depth; error rate; thresholds; genet table |
@@ -349,9 +350,10 @@ deletions relative to v3.1 and to whole-gene depth.
 
 - **Clonality inflates sample size.** Handled by genet assignment (3.5); some
   sites may reduce to a handful of genets.
-- **Reference bias against Pacific plants.** Handled by the pangenome tier; if
-  the California assemblies cannot be obtained or built, this is the largest
-  limit on the Pacific results.
+- **Reference bias against Pacific plants.** Handled by the pangenome tier.
+  The California assemblies are public, but only one *Z. marina* is
+  chromosome-scale and all are from one coastline; the NW Pacific (Japan) and
+  Alaska have no assembly.
 - **Few plants per site** in the range-wide panel. Frequency-based tests have
   low power; conclusions rest on replicated gradients and large effects.
 - **History mimics selection.** The Atlantic was colonised from the Pacific
