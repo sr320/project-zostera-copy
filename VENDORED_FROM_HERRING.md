@@ -1,0 +1,33 @@
+# Code adapted from project-herring-copy
+
+This project vendors code from
+[project-herring-copy](https://github.com/sr320/project-herring-copy), which
+vendored most of it from
+[project-white-whale](https://github.com/RobertsLab/project-white-whale)
+(MIT, Copyright (c) 2026 Roberts Lab, University of Washington). Each entry
+names the source file and the herring commit that last changed it, so a fix in
+either project can be carried across by hand. The checkout copied from was at
+`3a233de`.
+
+In every file `herring` became `zostera` (package, command, `ZOSTERA_*`
+variables). Other changes:
+
+| Here | Herring source | Commit | Changes |
+|---|---|---|---|
+| `src/zostera/mirror.py` (`zostera mirror-fastq`) | `src/herring/mirror.py` | `e1bcf66` | None |
+| `src/zostera/ena.py` | `src/herring/ena.py` | `20fcdf6` | Expected taxa 29655, 419131, 3410003 |
+| `src/zostera/net.py`, `checksums.py`, `paths.py` | same names | `20fcdf6` | None |
+| `src/zostera/cli.py` | `src/herring/cli.py` | `4267ba9` | `mirror-fastq` only |
+| `tests/test_mirror.py`, `tests/test_net.py` | same paths | `e1bcf66`, `20fcdf6` | Fixture taxon; first configured project |
+| `data/data_host.yaml` | same path | `20fcdf6` | This project's directory on gannet; layout adds evidence, assemblies and graph |
+| `docs/fastq_mirror.md` | same path | `e1bcf66` | Eelgrass run selection and sizes |
+| `pyproject.toml`, `.gitignore` | same paths | `4267ba9`, `9f6afdf` | Name and description; numpy dropped until a step needs it |
+
+Not vendored yet: reference bundles (`fetch-reference`, `workflows/reference`),
+alignment (`samplesheet`, `workflows/align`, `modules/`, `config/base.config`),
+the copy number step, and the dashboard. They come with the pilot (PLAN.md
+phase 1), once the v3.1 reference is located and herring's own pilot has
+settled them.
+
+When vendoring more, add a row with the herring commit
+(`git -C <herring checkout> log -1 --format=%h -- <file>`).

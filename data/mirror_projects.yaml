@@ -1,0 +1,284 @@
+# What `zostera mirror-fastq` mirrors to gannet, in this order (PLAN.md 3.2).
+#
+# Until metadata/samples.tsv lists runs for a project, every run of that
+# project matching the filters below is mirrored. Once it does, exactly the
+# runs it marks `include` are.
+#
+# Run counts and sizes are from ENA on 2026-12-01 (metadata/ena-runs-*.tsv):
+# 729 runs, 1,458 files, 5.68 TB. `zostera mirror-fastq --plan` gives the
+# current figures.
+#
+# OTHER is the library strategy of the whole JGI panel; WGA is PRJEB50028 only.
+# No listed project has an unwanted run under either label (checked 2026-12-01).
+version: "0.1.0"
+
+library_strategies: [WGS, OTHER, WGA]
+platforms: [ILLUMINA]
+library_sources: [GENOMIC]
+taxids: [29655, 419131, 3410003]   # Zostera marina, Z. pacifica, Z. marina x Z. pacifica
+
+projects:
+  # Truth set: Illumina reads of the California plants that also have PacBio or
+  # ONT reads. The long reads, Hi-C and RNA-seq are left out by the filters;
+  # mirroring the long reads is not set up yet.
+  - accession: PRJNA1237350
+    note: California, 7 Z. marina, 1 Z. pacifica, 13 hybrids; 21 runs, 302 GB
+  # Reads behind the reference assemblies (Finnish clone).
+  - accession: PRJNA701932
+    note: v3.1 reference clone; 2 Illumina runs, 195 GB (PacBio left out by platform)
+  - accession: PRJNA41721
+    note: v1/v2 reference clone; 16 runs, 192 GB
+
+  # JGI range-wide panel: 201 single-plant BioProjects, 299 runs, 1,956 GB.
+  # One entry per plant, grouped by site.
+  # SD: USA: California (11)
+  - {accession: PRJNA456321, note: SD601}
+  - {accession: PRJNA456322, note: SD602}
+  - {accession: PRJNA456323, note: SD603}
+  - {accession: PRJNA456324, note: SD604}
+  - {accession: PRJNA456325, note: SD605}
+  - {accession: PRJNA456326, note: SD607}
+  - {accession: PRJNA456327, note: SD608}
+  - {accession: PRJNA456328, note: SD609}
+  - {accession: PRJNA456329, note: SD610}
+  - {accession: PRJNA456330, note: SD611}
+  - {accession: PRJNA456331, note: SD612}
+  # BB: USA: California (11)
+  - {accession: PRJNA462979, note: BB501}
+  - {accession: PRJNA462980, note: BB503}
+  - {accession: PRJNA462981, note: BB504}
+  - {accession: PRJNA462982, note: BB505}
+  - {accession: PRJNA462983, note: BB506}
+  - {accession: PRJNA462984, note: BB507}
+  - {accession: PRJNA462985, note: BB508}
+  - {accession: PRJNA462986, note: BB509}
+  - {accession: PRJNA462987, note: BB510}
+  - {accession: PRJNA462988, note: BB511}
+  - {accession: PRJNA462989, note: BB512}
+  # BBMa: USA: California (11)
+  - {accession: PRJNA462990, note: BBMa1901}
+  - {accession: PRJNA462991, note: BBMa1902}
+  - {accession: PRJNA462992, note: BBMa1903}
+  - {accession: PRJNA462993, note: BBMa1905}
+  - {accession: PRJNA462994, note: BBMa1906}
+  - {accession: PRJNA462995, note: BBMa1907}
+  - {accession: PRJNA462996, note: BBMa1908}
+  - {accession: PRJNA462997, note: BBMa1909}
+  - {accession: PRJNA462998, note: BBMa1910}
+  - {accession: PRJNA462999, note: BBMa1911}
+  - {accession: PRJNA463000, note: BBMa1912}
+  # BBMb: USA: California (12)
+  - {accession: PRJNA463001, note: BBMb2001}
+  - {accession: PRJNA463002, note: BBMb2002}
+  - {accession: PRJNA463003, note: BBMb2003}
+  - {accession: PRJNA463004, note: BBMb2004}
+  - {accession: PRJNA463005, note: BBMb2005}
+  - {accession: PRJNA463006, note: BBMb2006}
+  - {accession: PRJNA463007, note: BBMb2007}
+  - {accession: PRJNA463008, note: BBMb2008}
+  - {accession: PRJNA463009, note: BBMb2009}
+  - {accession: PRJNA463010, note: BBMb2010}
+  - {accession: PRJNA463011, note: BBMb2011}
+  - {accession: PRJNA463012, note: BBMb2012}
+  # WAS: USA: Oregon (11)
+  - {accession: PRJNA456332, note: WAS401}
+  - {accession: PRJNA456333, note: WAS403}
+  - {accession: PRJNA456334, note: WAS404}
+  - {accession: PRJNA456335, note: WAS405}
+  - {accession: PRJNA456336, note: WAS406}
+  - {accession: PRJNA456337, note: WAS407}
+  - {accession: PRJNA456338, note: WAS408}
+  - {accession: PRJNA456339, note: WAS409}
+  - {accession: PRJNA456340, note: WAS410}
+  - {accession: PRJNA456341, note: WAS411}
+  - {accession: PRJNA456342, note: WAS412}
+  # ALI: USA: Alaska (12)
+  - {accession: PRJNA456444, note: ALI301}
+  - {accession: PRJNA456445, note: ALI302}
+  - {accession: PRJNA456446, note: ALI303}
+  - {accession: PRJNA456447, note: ALI304}
+  - {accession: PRJNA456608, note: ALI305}
+  - {accession: PRJNA456609, note: ALI306}
+  - {accession: PRJNA462966, note: ALI307}
+  - {accession: PRJNA462967, note: ALI309}
+  - {accession: PRJNA462968, note: ALI310}
+  - {accession: PRJNA462969, note: ALI311}
+  - {accession: PRJNA462970, note: ALI312}
+  - {accession: PRJNA462971, note: ALI316}
+  # ASL: USA: Alaska (8)
+  - {accession: PRJNA456362, note: ASL1}
+  - {accession: PRJNA462974, note: ASL2}
+  - {accession: PRJNA462975, note: ASL6}
+  - {accession: PRJNA462976, note: ASL7}
+  - {accession: PRJNA462977, note: ASL8}
+  - {accession: PRJNA462978, note: ASL9}
+  - {accession: PRJNA462972, note: ASL10}
+  - {accession: PRJNA462973, note: ASL12}
+  # JS: Japan: Hiroshima (12)
+  - {accession: PRJNA463024, note: JS201}
+  - {accession: PRJNA463025, note: JS202}
+  - {accession: PRJNA463026, note: JS203}
+  - {accession: PRJNA463027, note: JS204}
+  - {accession: PRJNA463028, note: JS205}
+  - {accession: PRJNA463029, note: JS206}
+  - {accession: PRJNA463030, note: JS207}
+  - {accession: PRJNA463031, note: JS208}
+  - {accession: PRJNA463032, note: JS209}
+  - {accession: PRJNA463033, note: JS210}
+  - {accession: PRJNA463034, note: JS211}
+  - {accession: PRJNA463035, note: JS212}
+  # JN: Japan: Hokkaido (11)
+  - {accession: PRJNA463013, note: JN101}
+  - {accession: PRJNA463014, note: JN102}
+  - {accession: PRJNA463015, note: JN103}
+  - {accession: PRJNA463016, note: JN104}
+  - {accession: PRJNA463017, note: JN105}
+  - {accession: PRJNA463018, note: JN106}
+  - {accession: PRJNA463019, note: JN108}
+  - {accession: PRJNA463020, note: JN109}
+  - {accession: PRJNA463021, note: JN110}
+  - {accession: PRJNA463022, note: JN111}
+  - {accession: PRJNA463023, note: JN112}
+  # NC: USA: North Carolina (12)
+  - {accession: PRJNA456298, note: NC1103}
+  - {accession: PRJNA456299, note: NC1104}
+  - {accession: PRJNA456300, note: NC1105}
+  - {accession: PRJNA456301, note: NC1106}
+  - {accession: PRJNA456302, note: NC1107}
+  - {accession: PRJNA456303, note: NC1108}
+  - {accession: PRJNA456304, note: NC1109}
+  - {accession: PRJNA456305, note: NC1111}
+  - {accession: PRJNA456306, note: NC1112}
+  - {accession: PRJNA456307, note: NC1113}
+  - {accession: PRJNA456308, note: NC1114}
+  - {accession: PRJNA456309, note: NC1115}
+  # MA: USA: Massachusetts (12)
+  - {accession: PRJNA456286, note: MA801}
+  - {accession: PRJNA456287, note: MA802}
+  - {accession: PRJNA456288, note: MA803}
+  - {accession: PRJNA456289, note: MA804}
+  - {accession: PRJNA456290, note: MA805}
+  - {accession: PRJNA456291, note: MA806}
+  - {accession: PRJNA456292, note: MA807}
+  - {accession: PRJNA456293, note: MA808}
+  - {accession: PRJNA456294, note: MA809}
+  - {accession: PRJNA456295, note: MA810}
+  - {accession: PRJNA456296, note: MA811}
+  - {accession: PRJNA456297, note: MA812}
+  # QU: Canada: Quebec (11)
+  - {accession: PRJNA456310, note: QU701}
+  - {accession: PRJNA456311, note: QU702}
+  - {accession: PRJNA456312, note: QU703}
+  - {accession: PRJNA456313, note: QU705}
+  - {accession: PRJNA456314, note: QU706}
+  - {accession: PRJNA456315, note: QU707}
+  - {accession: PRJNA456316, note: QU708}
+  - {accession: PRJNA456317, note: QU709}
+  - {accession: PRJNA456318, note: QU710}
+  - {accession: PRJNA456319, note: QU711}
+  - {accession: PRJNA456320, note: QU712}
+  # ZM16: Algeria (11)
+  - {accession: PRJNA456202, note: ZM1602}
+  - {accession: PRJNA456203, note: ZM1603}
+  - {accession: PRJNA456204, note: ZM1604}
+  - {accession: PRJNA463200, note: ZM1605}
+  - {accession: PRJNA463201, note: ZM1606}
+  - {accession: PRJNA463202, note: ZM1607}
+  - {accession: PRJNA463203, note: ZM1608}
+  - {accession: PRJNA463204, note: ZM1609}
+  - {accession: PRJNA463205, note: ZM1610}
+  - {accession: PRJNA463206, note: ZM1611}
+  - {accession: PRJNA463207, note: ZM1612}
+  # ZM17: France: Frontignan (12)
+  - {accession: PRJNA463208, note: ZM1701}
+  - {accession: PRJNA463209, note: ZM1702}
+  - {accession: PRJNA463210, note: ZM1703}
+  - {accession: PRJNA463211, note: ZM1704}
+  - {accession: PRJNA463212, note: ZM1705}
+  - {accession: PRJNA463213, note: ZM1706}
+  - {accession: PRJNA463214, note: ZM1707}
+  - {accession: PRJNA463215, note: ZM1708}
+  - {accession: PRJNA463216, note: ZM1709}
+  - {accession: PRJNA463217, note: ZM1710}
+  - {accession: PRJNA463218, note: ZM1711}
+  - {accession: PRJNA463219, note: ZM1712}
+  # ZM18: Croatia: Posedarje (12)
+  - {accession: PRJNA463220, note: ZM1801}
+  - {accession: PRJNA463221, note: ZM1802}
+  - {accession: PRJNA463222, note: ZM1803}
+  - {accession: PRJNA463223, note: ZM1804}
+  - {accession: PRJNA463224, note: ZM1805}
+  - {accession: PRJNA463225, note: ZM1806}
+  - {accession: PRJNA463226, note: ZM1807}
+  - {accession: PRJNA463227, note: ZM1808}
+  - {accession: PRJNA463228, note: ZM1809}
+  - {accession: PRJNA463229, note: ZM1810}
+  - {accession: PRJNA463230, note: ZM1811}
+  - {accession: PRJNA463231, note: ZM1812}
+  # ZM15: Netherlands: Amsterdam (10)
+  - {accession: PRJNA463232, note: ZM1501}
+  - {accession: PRJNA463233, note: ZM1502}
+  - {accession: PRJNA463234, note: ZM1503}
+  - {accession: PRJNA463235, note: ZM1504}
+  - {accession: PRJNA463236, note: ZM1505}
+  - {accession: PRJNA463237, note: ZM1506}
+  - {accession: PRJNA463238, note: ZM1507}
+  - {accession: PRJNA463239, note: ZM1508}
+  - {accession: PRJNA463240, note: ZM1511}
+  - {accession: PRJNA463241, note: ZM1512}
+  # ZM14: Sweden: Gothenburg (10)
+  - {accession: PRJNA463242, note: ZM1401}
+  - {accession: PRJNA463243, note: ZM1402}
+  - {accession: PRJNA463244, note: ZM1403}
+  - {accession: PRJNA463245, note: ZM1404}
+  - {accession: PRJNA463246, note: ZM1405}
+  - {accession: PRJNA463247, note: ZM1406}
+  - {accession: PRJNA463248, note: ZM1407}
+  - {accession: PRJNA463249, note: ZM1409}
+  - {accession: PRJNA463250, note: ZM1411}
+  - {accession: PRJNA463251, note: ZM1412}
+  # ZM12: Norway: Fauske (12)
+  - {accession: PRJNA463252, note: ZM1201}
+  - {accession: PRJNA463253, note: ZM1202}
+  - {accession: PRJNA463254, note: ZM1203}
+  - {accession: PRJNA463255, note: ZM1204}
+  - {accession: PRJNA463256, note: ZM1205}
+  - {accession: PRJNA463257, note: ZM1206}
+  - {accession: PRJNA463258, note: ZM1207}
+  - {accession: PRJNA463259, note: ZM1208}
+  - {accession: PRJNA463260, note: ZM1209}
+  - {accession: PRJNA463261, note: ZM1210}
+  - {accession: PRJNA463262, note: ZM1211}
+  - {accession: PRJNA463263, note: ZM1212}
+
+  # Fine scale and regional.
+  - accession: PRJNA887384
+    note: Bodega Harbor and Tomales Bay, 240 plants at ~26x; 549 GB
+  - accession: PRJNA891275
+    note: Atlantic Canada, James Bay, New England, Vancouver; 23 plants at 100-275x; 304 GB
+  - accession: PRJNA887464
+    note: Bodega Harbor common garden; 15 runs, 49 GB
+  - accession: PRJNA806459
+    note: two Bodega Harbor clones in culture; 12 runs, 144 GB
+  - accession: PRJEB50028
+    note: Norway, 41 runs labelled WGA; 136 GB. Check the label before depth-based use
+
+  # Clonal lineages (replicate ramets; Baltic). Last: deep, 1.85 TB for 60 runs.
+  - accession: PRJNA972892
+    note: Finnish clone, 5 ramets; 42 GB
+  - accession: PRJNA575339
+    note: Finnish clone, 10 WGS runs; 60 GB (RAD-seq left out by strategy)
+  - accession: PRJNA1029757
+    note: two Kiel seedlings at ~860x; 225 GB
+  - accession: PRJNA557092
+    note: Finnish clone, 27 runs, three above 130 GB of FASTQ each; 722 GB
+  - accession: PRJNA1025927
+    note: Estonian and Kiel clonal lineages, 16 runs; 802 GB
+
+# Runs never to mirror, with the reason. A run belongs here when both NCBI's and
+# ENA's copies fail the mirror's checks, so the nightly mirror stops retrying it.
+exclude_runs: {}
+
+# Not mirrored: RAD and 2b-RAD (PRJNA1043091, PRJEB108797, PRJNA1073956),
+# bisulfite (PRJNA933356, PRJNA943356, PRJNA943354), RNA-seq, single-plant
+# genome skims, and other species (Z. japonica: PLAN.md section 7).
