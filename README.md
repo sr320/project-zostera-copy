@@ -1,1 +1,17 @@
 # project-zostera-copy
+
+Copy number and structural variation in eelgrass (*Zostera marina*) from public genomic data, for questions of local adaptation and resilience.
+
+- [PLAN.md](PLAN.md): aims, datasets, methods, compute and storage.
+- [docs/fastq_mirror.md](docs/fastq_mirror.md): mirroring the reads to gannet from raven (`zostera mirror-fastq`).
+- [data/mirror_projects.yaml](data/mirror_projects.yaml): the BioProjects mirrored, in order. [data/data_host.yaml](data/data_host.yaml): where files live on gannet. [data/phases.yaml](data/phases.yaml): where each phase stands.
+- `metadata/ena-runs-*.tsv`: every Zosteraceae run on ENA, queried 2026-12-01.
+- [VENDORED_FROM_HERRING.md](VENDORED_FROM_HERRING.md): code taken from project-herring-copy.
+
+```bash
+pip install -e ".[dev]"
+```
+
+```bash
+pytest
+```

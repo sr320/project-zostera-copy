@@ -1,0 +1,40 @@
+# Where each phase of PLAN.md section 5 stands. status: done | in_progress |
+# not_started. Edit `note` and `status` as work moves.
+version: "0.1.0"
+phases:
+  - id: "0"
+    title: Inventory
+    status: in_progress
+    note: ENA run inventory taken 2026-12-01. Curated metadata/samples.tsv, literature review, and locating the v3.1 and California assemblies still to do.
+  - id: 0b
+    title: Mirror to gannet
+    status: not_started
+    note: Mirror tool vendored from herring and project list written 2026-12-01 (729 runs, 5.68 TB). Gannet directory not created; nothing mirrored.
+  - id: "1"
+    title: Pilot
+    status: not_started
+    note: Reference bundle with organelle decoys; ~40 samples on raven; one small study through the Hyak rolling window.
+  - id: "2"
+    title: Validation
+    status: not_started
+    note: Truth set from long reads; downsampling; ramet concordance; genet assignment.
+  - id: "3"
+    title: Scale-out
+    status: not_started
+    note: Alignment, depth and per-sample evidence on Hyak ckpt-all, batch by batch under the staging budget.
+  - id: "4"
+    title: Catalogue
+    status: not_started
+    note: Merge, regenotype, pangenome genotyping, gene presence/absence.
+  - id: "5"
+    title: History
+    status: not_started
+    note: SNP baseline; SV differentiation against it.
+  - id: "6"
+    title: Local adaptation
+    status: not_started
+    note: Within the JGI panel, within Bodega/Tomales, then across studies; replicated gradients.
+  - id: "7"
+    title: Resilience and synthesis
+    status: not_started
+    note: Diversity and load per population; function; expression.
