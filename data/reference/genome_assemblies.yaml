@@ -1,0 +1,242 @@
+# Reference and comparison assemblies (PLAN.md section 2, References), and where
+# each file is. Located and checked on 2026-12-01: file names, sizes and MD5s
+# are the ones the hosts report (JGI's file API, Figshare's API, NCBI). Nothing
+# has been downloaded yet, so no MD5 here has been confirmed against a file.
+#
+# herring's `fetch-reference` reads NCBI only. This project's primary reference
+# is at JGI and the California assemblies are on Figshare, so the vendored
+# command needs a source per assembly (`source:` below) before it can build
+# these bundles.
+version: "0.1.0"
+
+assemblies:
+  # Primary reference. Ma et al. 2021, F1000Research 10:289
+  # (doi:10.12688/f1000research.38156.1). Not deposited as an NCBI assembly;
+  # reads are in PRJNA701932. JGI names the genome FASTA "v2.0" (JGI's assembly
+  # version) and the annotation "v3.1"; both belong to Phytozome genome 668,
+  # which the literature calls v3.1. 260.5 Mb, 6 chromosomes plus 304 scaffolds,
+  # 21,483 genes (paper). JGI lists every file as Unrestricted; downloading
+  # needs a free JGI account (the API answers 401 without a token).
+  - assembly_id: "Zmarina_668_v3.1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "Finland, northern Baltic (reference clone)"
+    default: true
+    level: chromosome
+    annotated: true
+    source: jgi_phytozome
+    phytozome_genome_id: 668
+    portal: "https://data.jgi.doe.gov/refine-download/phytozome?organism=Zmarina"
+    doi: "10.25585/1487798"
+    data_policy: "JGI: Unrestricted; read Zmarina_668_v3.1.DataReleasePolicy.html after download"
+    files:
+      - {role: genome, name: Zmarina_668_v2.0.fa.gz, bytes: 75446397, md5: 26f4b39604c05a0f4e1673318cb4fb2a, jgi_file_id: 601ae847117e5d4b9d2b77ce}
+      - {role: genome_softmasked, name: Zmarina_668_v2.0.softmasked.fa.gz, bytes: 80298398, md5: e51b3038a448a49619da42763881cc41, jgi_file_id: 601ae847117e5d4b9d2b77cf}
+      - {role: genes_gff3, name: Zmarina_668_v3.1.gene.gff3.gz, bytes: 2157098, md5: e6b3a375d32d4d01e7b138ca67364931, jgi_file_id: 601ae846117e5d4b9d2b77ca}
+      - {role: gene_exons_gff3, name: Zmarina_668_v3.1.gene_exons.gff3.gz, bytes: 3011815, md5: 9183f728bc87b65550dedace74eb8a60, jgi_file_id: 601ae846117e5d4b9d2b77c5}
+      - {role: repeats_gff3, name: Zmarina_668_v3.1.repeatmasked_assembly_v2.0.gff3.gz, bytes: 4789029, md5: ceac7a1894269413895572edcc0e7b75, jgi_file_id: 601ae846117e5d4b9d2b77c6}
+      - {role: proteins_primary, name: Zmarina_668_v3.1.protein_primaryTranscriptOnly.fa.gz, bytes: 5732386, md5: 45e99d763970f1ead3e8bbcec34de59e, jgi_file_id: 601ae847117e5d4b9d2b77cb}
+      - {role: annotation_info, name: Zmarina_668_v3.1.annotation_info.txt, bytes: 4200180, md5: 0ef131a7ae44bd63c5873d52f563ccb7, jgi_file_id: 601ae846117e5d4b9d2b77c4}
+      - {role: readme, name: Zmarina_668_v3.1.readme.txt, bytes: 5247, md5: a417be8e8a895cfa29c6888723f3b675, jgi_file_id: 601ae846117e5d4b9d2b77c0}
+      - {role: data_policy, name: Zmarina_668_v3.1.DataReleasePolicy.html, bytes: 705, md5: 78498e305213045fb4b57b5037908ec1, jgi_file_id: 601ae847117e5d4b9d2b77cc}
+
+  # California assemblies. Moore et al. 2025, Nature Plants 11:2409
+  # (doi:10.1038/s41477-025-02142-2); reads in PRJNA1237350. Not at NCBI.
+  # Figshare, CC BY 4.0, no login. Every assembly has a Helixer annotation
+  # (gff3, cds, mrna, prot beside the genome). Seven Z. marina, each from a
+  # plant that also has Illumina reads in the mirror: the truth set.
+  - assembly_id: "Zmar913-Mar3"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "California: Mission Bay, San Diego"
+    default: false
+    level: chromosome
+    annotated: true
+    technology: "ONT + Illumina + Hi-C"
+    source: figshare
+    doi: "10.6084/m9.figshare.28702679.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar913-Mar3.v2.genome.fasta.gz, bytes: 65377643, md5: 440c75fb32ce6b43cd32ca534cc48244, url: "https://ndownloader.figshare.com/files/53359928"}
+      - {role: genes_gff3, name: Zmar913-Mar3.v2.gff3.gz, bytes: 3590972, md5: 26fc5523aadf60b511e8f05bfed85da8, url: "https://ndownloader.figshare.com/files/53359916"}
+  - assembly_id: "Zmar107-Hum1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "California: Humboldt Bay"
+    default: false
+    level: contig
+    annotated: true
+    technology: "ONT"
+    source: figshare
+    doi: "10.6084/m9.figshare.28702679.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar107-Hum1.v2.genome.fasta.gz, bytes: 71629014, md5: c01827e1f615409864db64b026fc7419, url: "https://ndownloader.figshare.com/files/53359523"}
+      - {role: genes_gff3, name: Zmar107-Hum1.v2.gff3.gz, bytes: 4142583, md5: 1e412a67901767f26a4925e7e694db80, url: "https://ndownloader.figshare.com/files/53359508"}
+  - assembly_id: "Zmar108-Cre1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "California: Crescent City"
+    default: false
+    level: contig
+    annotated: true
+    technology: "PacBio HiFi"
+    source: figshare
+    doi: "10.6084/m9.figshare.28702679.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar108-Cre1.v1.genome.fasta.gz, bytes: 96658667, md5: dd41568ee8e2d752b6395c2130b29778, url: "https://ndownloader.figshare.com/files/53359721"}
+      - {role: genes_gff3, name: Zmar108-Cre1.v1.gff3.gz, bytes: 4344804, md5: 4781fb342a254bb53a74a8a5c90e23cd, url: "https://ndownloader.figshare.com/files/53359712"}
+  - assembly_id: "Zmar106-Eel1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "California: Eel River Estuary"
+    default: false
+    level: contig
+    annotated: true
+    technology: "PacBio HiFi"
+    source: figshare
+    doi: "10.6084/m9.figshare.28702679.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar106-Eel1.v1.genome.fasta.gz, bytes: 94435746, md5: e3bf83838e74b9105f9f5cdc0d481c1b, url: "https://ndownloader.figshare.com/files/53359340"}
+      - {role: genes_gff3, name: Zmar106-Eel1.v1.gff3.gz, bytes: 4363531, md5: 7f2d262ec110b51ca0d392b53c81381d, url: "https://ndownloader.figshare.com/files/53359328"}
+  - assembly_id: "Zmar1010-Tom3"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "California: Tomales Bay"
+    default: false
+    level: contig
+    annotated: true
+    technology: "PacBio HiFi"
+    source: figshare
+    doi: "10.6084/m9.figshare.28702679.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar1010-Tom3.v1.genome.fasta.gz, bytes: 98862355, md5: a812aab42fd09256a11055bc44e89f44, url: "https://ndownloader.figshare.com/files/53361380"}
+      - {role: genes_gff3, name: Zmar1010-Tom3.v1.gff3.gz, bytes: 4806907, md5: 0de13879e261b97ec1ecb9537309eb92, url: "https://ndownloader.figshare.com/files/53361368"}
+  - assembly_id: "Zmar1015-Sfb1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "California: San Francisco Bay"
+    default: false
+    level: contig
+    annotated: true
+    technology: "PacBio HiFi"
+    source: figshare
+    doi: "10.6084/m9.figshare.28702679.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar1015-Sfb1.v1.genome.fasta.gz, bytes: 92022886, md5: 8253d7a8cb12954aed474060346f6429, url: "https://ndownloader.figshare.com/files/53361395"}
+      - {role: genes_gff3, name: Zmar1015-Sfb1.v1.gff3.gz, bytes: 4044877, md5: 6f81b8e95d82390f919be3b60a5bffe6, url: "https://ndownloader.figshare.com/files/53361383"}
+  - assembly_id: "Zmar1017-Elk1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "California: Elkhorn Slough"
+    default: false
+    level: contig
+    annotated: true
+    technology: "PacBio HiFi"
+    source: figshare
+    doi: "10.6084/m9.figshare.28702679.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar1017-Elk1.v1.genome.fasta.gz, bytes: 91363240, md5: a21e51163022b7934709d3a82e650552, url: "https://ndownloader.figshare.com/files/53361473"}
+      - {role: genes_gff3, name: Zmar1017-Elk1.v1.gff3.gz, bytes: 4554472, md5: 9a1cea9ff2c0a5bb2fbfc8a9430e2569, url: "https://ndownloader.figshare.com/files/53361467"}
+  - assembly_id: "Zpac1022-Sio2"
+    species: "Zostera pacifica"
+    ncbi_taxid: 419131
+    origin: "California: Matlahuayl SMR, La Jolla"
+    default: false
+    level: chromosome
+    annotated: true
+    technology: "ONT + Illumina + Hi-C"
+    source: figshare
+    doi: "10.6084/m9.figshare.28710650.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zpac1022-Sio2.v1.genome.fasta.gz, bytes: 56963703, md5: 2923981beb4d5155b4486b94af2c29aa, url: "https://ndownloader.figshare.com/files/53362073"}
+      - {role: genes_gff3, name: Zpac1022-Sio2.v1.gff3.gz, bytes: 3497946, md5: 6c53ab611858661b41e820c45371c288, url: "https://ndownloader.figshare.com/files/53362064"}
+  - assembly_id: "Zpac1022-Sio1"
+    species: "Zostera pacifica"
+    ncbi_taxid: 419131
+    origin: "California: Matlahuayl SMR, La Jolla"
+    default: false
+    level: contig
+    annotated: true
+    technology: "PacBio HiFi"
+    source: figshare
+    doi: "10.6084/m9.figshare.28710650.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zpac1022-Sio1.v1.genome.fasta.gz, bytes: 100092157, md5: 4601052edd280cba6ef79cfe9ef66b83, url: "https://ndownloader.figshare.com/files/53362058"}
+      - {role: genes_gff3, name: Zpac1022-Sio1.v1.gff3.gz, bytes: 6518204, md5: 5054b01bc098e20d4cedb8f1ac28b6cf, url: "https://ndownloader.figshare.com/files/53362046"}
+  - assembly_id: "Zmar912-Mar1.hap1"
+    species: "Zostera marina x Zostera pacifica"
+    ncbi_taxid: 3410003
+    origin: "California: Mariner's Basin, San Diego (F1 hybrid; Z. marina haplotype)"
+    default: false
+    level: chromosome
+    annotated: true
+    technology: "PacBio HiFi + ONT + Hi-C"
+    source: figshare
+    doi: "10.6084/m9.figshare.28710710.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar912-Mar1.v1.hap1.genome.fasta.gz, bytes: 95359167, md5: 78e9d9ee5e48bbf889180ea653584853, url: "https://ndownloader.figshare.com/files/53362232"}
+      - {role: genes_gff3, name: Zmar912-Mar1.v1.hap1.gff3.gz, bytes: 4355810, md5: 7ebb2d67a91190200e683a71643cc0b8, url: "https://ndownloader.figshare.com/files/53362205"}
+  - assembly_id: "Zmar912-Mar1.hap2"
+    species: "Zostera marina x Zostera pacifica"
+    ncbi_taxid: 3410003
+    origin: "California: Mariner's Basin, San Diego (F1 hybrid; Z. pacifica haplotype)"
+    default: false
+    level: chromosome
+    annotated: true
+    technology: "PacBio HiFi + ONT + Hi-C"
+    source: figshare
+    doi: "10.6084/m9.figshare.28710710.v1"
+    licence: "CC BY 4.0"
+    files:
+      - {role: genome, name: Zmar912-Mar1.v1.hap2.genome.fasta.gz, bytes: 80551906, md5: 82c1a6454848c50ac1cbac9f5e27025f, url: "https://ndownloader.figshare.com/files/53362235"}
+      - {role: genes_gff3, name: Zmar912-Mar1.v1.hap2.gff3.gz, bytes: 3977687, md5: 080c18b735ee1944d8f4efe462954a49, url: "https://ndownloader.figshare.com/files/53362208"}
+
+  # Canadian BioGenome Project haplotype pair, NCBI, no annotation. Long reads
+  # in PRJNA1247564 (British Columbia and Nova Scotia plants; which one was
+  # assembled is not checked).
+  - assembly_id: "laZosMari18_p1.1"
+    ncbi_assembly_accession: "GCA_059996175.1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "Canada"
+    default: false
+    level: scaffold
+    annotated: false
+    source: ncbi
+  - assembly_id: "laZosMari18_a1.1"
+    ncbi_assembly_accession: "GCA_059996145.1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "Canada"
+    default: false
+    level: scaffold
+    annotated: false
+    source: ncbi
+  # First genome (Olsen et al. 2016). Coordinate lookup for published loci only.
+  - assembly_id: "Zosma_marina.v.2.1"
+    ncbi_assembly_accession: "GCA_001185155.1"
+    species: "Zostera marina"
+    ncbi_taxid: 29655
+    origin: "Finland, northern Baltic (reference clone)"
+    default: false
+    level: scaffold
+    annotated: true
+    source: ncbi
+
+# Organelle genomes to add to the alignment reference as decoys (PLAN.md 3.3).
+# Whether v3.1's unanchored scaffolds already hold organelle sequence is to be
+# checked when the bundle is built.
+organelles:
+  - {accession: "NC_036014.1", what: "chloroplast, complete genome", length: 143877}
+  - {accession: "NC_035345.1", what: "mitochondrion, complete genome (voucher C2544)", length: 191481}
+  - {accession: "OR336317.1", what: "mitochondrion chromosome 1 (2023 two-chromosome assembly)", length: 184709}
+  - {accession: "OR336318.1", what: "mitochondrion chromosome 2 (2023 two-chromosome assembly)", length: 151643}
