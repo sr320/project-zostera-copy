@@ -335,6 +335,33 @@ def test_jgi_purged_file_is_not_requested(repo, tmp_path):
     assert hosts.downloads == []
 
 
+def test_jgi_public_mirror_needs_no_token(repo, tmp_path):
+    path = repo / "data" / "reference" / "genome_assemblies.yaml"
+    registry = yaml.safe_load(path.read_text())
+    next(a for a in registry["assemblies"] if a["assembly_id"] == "JGI")["public_mirror"] = "https://mirror.example/Z"
+    path.write_text(yaml.safe_dump(registry))
+
+    class Mirror(FakeHosts):
+        def download(self, url, dest, headers=None):
+            self.downloads.append((url, headers))
+            Path(dest).write_bytes(self.blobs[url.rsplit("/", 1)[-1]])
+
+    hosts = Mirror()
+    plan = plan_bundle(repo, get_text=hosts.get_text)
+    assert plan["files"][0]["url"] == "https://mirror.example/Z/Zjgi_v2.0.fa.gz"
+    assert not any(f.get("needs_token") for f in plan["files"])
+    dest = tmp_path / "jgi"
+    prov = fetch_bundle(repo, dest=dest, get_text=hosts.get_text, download=hosts.download,
+                        environ={"ZOSTERA_JGI_TOKEN": "abc"})
+    assert len(hosts.downloads) == 3 and all(h is None for _, h in hosts.downloads)   # token not sent to the mirror
+    assert prov["feature_counts"] == {"genes": 2, "exons": 3} and check_bundle(dest) == []
+
+    hosts.blobs["Zjgi_v2.0.fa.gz"] = b"a different file on the mirror"    # JGI's list still says the old MD5
+    hosts.get_text = FakeHosts().get_text
+    with pytest.raises(ReferenceError, match="does not match the host's"):
+        fetch_bundle(repo, dest=tmp_path / "other", get_text=hosts.get_text, download=hosts.download, environ={})
+
+
 def test_jgi_headers():
     assert jgi_headers({}) is None and jgi_headers({"ZOSTERA_JGI_TOKEN": " "}) is None
     assert jgi_headers({"ZOSTERA_JGI_TOKEN": "Bearer xyz"}) == {"Authorization": "Bearer xyz"}

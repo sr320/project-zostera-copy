@@ -34,9 +34,10 @@ and reads before then. After that the data are free for any use.
 - So genome-wide analyses of the kind this project plans (gene families,
   repeats, whole-genome comparison), which the policy would otherwise
   reserve, are open, and a copy of the bundle may be kept on gannet.
-- The release ships its own `Zmarina_668_v3.1.DataReleasePolicy.html`.
-  `fetch-reference` keeps it in the bundle. **Read it after the first
-  download**: if it says anything narrower than the above, it wins.
+- The release's own `Zmarina_668_v3.1.DataReleasePolicy.html`, kept in the
+  bundle and read on 2026-12-01, says the data set is public, asks that
+  Ma et al. 2021 be cited, and names the principal collaborators (Olsen,
+  Van de Peer, Schmutz). It adds no restriction.
 
 ### The resequencing panel
 

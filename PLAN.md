@@ -83,7 +83,7 @@ across Zosteraceae) for testing whether copy number tracks expression.
 
 | Assembly | Source | Level | Use |
 |---|---|---|---|
-| *Z. marina* v3.1 (Finnish clone; Ma et al. 2021) | JGI Phytozome genome 668 (`Zmarina_668_v3.1`), Unrestricted, free JGI login needed; not an NCBI assembly. Reads in PRJNA701932. The ORCAE address in the paper no longer answers | Chromosome (6 plus 304 scaffolds, 260.5 Mb), 21,483 genes | Primary reference for all samples |
+| *Z. marina* v3.1 (Finnish clone; Ma et al. 2021) | JGI Phytozome genome 668 (`Zmarina_668_v3.1`), Unrestricted, fetched without login from JGI's public bundle directory at NERSC; not an NCBI assembly. Reads in PRJNA701932. The ORCAE address in the paper no longer answers | Chromosome (6 plus 304 scaffolds, 260.5 Mb), 21,483 genes | Primary reference for all samples |
 | Organelles | NCBI: chloroplast NC_036014.1; mitochondrion NC_035345.1 (a 2023 two-chromosome version is OR336317.1, OR336318.1) | Complete | Decoys in the alignment reference |
 | Zosma_marina.v.2.1 (GCA_001185155.1) | NCBI, annotated | Scaffold | Coordinate lookup for published loci only |
 | laZosMari18 p1.1 and a1.1 (GCA_059996175.1, GCA_059996145.1) | NCBI, 2026-08; Canada | Scaffold, haplotype pair, no annotation | Second Atlantic-side haplotypes; pangenome |

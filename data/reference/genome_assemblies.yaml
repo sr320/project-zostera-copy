@@ -16,8 +16,9 @@ assemblies:
   # reads are in PRJNA701932. JGI names the genome FASTA "v2.0" (JGI's assembly
   # version) and the annotation "v3.1"; both belong to Phytozome genome 668,
   # which the literature calls v3.1. 260.5 Mb, 6 chromosomes plus 304 scaffolds,
-  # 21,483 genes (paper). JGI lists every file as Unrestricted; downloading
-  # needs a free JGI account (the API answers 401 without a token).
+  # 21,483 genes (paper). JGI lists every file as Unrestricted. JGI's own
+  # download API needs a login (401 without a token); the public_mirror below
+  # does not.
   - assembly_id: "Zmarina_668_v3.1"
     species: "Zostera marina"
     ncbi_taxid: 29655
@@ -28,6 +29,9 @@ assemblies:
     source: jgi_phytozome
     phytozome_genome_id: 668
     jgi_organism: Zmarina
+    # Public copy of the Phytozome bundle, same file names, no login. Sizes equal
+    # JGI's list (2026-12-01). Each file is still checked against JGI's MD5.
+    public_mirror: "https://portal.nersc.gov/cfs/plant/phytozome_bundle/Zmarina/"
     portal: "https://data.jgi.doe.gov/refine-download/phytozome?organism=Zmarina"
     doi: "10.25585/1487798"
     # JGI proposal 877, accepted 2012-03-22: the pre-November-2018 Data Usage

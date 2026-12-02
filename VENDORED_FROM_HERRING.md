@@ -18,7 +18,7 @@ variables). Other changes:
 | `src/zostera/ena.py` | `src/herring/ena.py` | `20fcdf6` | Expected taxa 29655, 419131, 3410003 |
 | `src/zostera/net.py`, `checksums.py`, `paths.py` | same names | `20fcdf6` | None |
 | `src/zostera/cli.py` | `src/herring/cli.py` | `4267ba9` | `mirror-fastq` and `fetch-reference` only; the latter reports the source and JGI file status |
-| `src/zostera/reference.py` (`zostera fetch-reference`) | `src/herring/reference.py` | `9f6afdf` | New: `figshare` and `jgi_phytozome` sources read from files registered per assembly, a GFF3 feature reader, bundles named by `assembly_id` when there is no NCBI accession, an authenticated download that keeps the token on JGI's host. NCBI path unchanged |
+| `src/zostera/reference.py` (`zostera fetch-reference`) | `src/herring/reference.py` | `9f6afdf` | New: `figshare` and `jgi_phytozome` sources read from files registered per assembly, a GFF3 feature reader, bundles named by `assembly_id` when there is no NCBI accession, an authenticated download that keeps the token on JGI's host, a `public_mirror` for JGI files that needs no login, and a `DATA_USE.txt` notice per bundle. NCBI path unchanged |
 | `tests/test_reference.py` | same path | `9f6afdf` | NCBI tests kept on a fixture registry; Figshare, JGI and GFF3 tests added |
 | `tests/test_mirror.py`, `tests/test_net.py` | same paths | `e1bcf66`, `20fcdf6` | Fixture taxon; first configured project |
 | `data/data_host.yaml` | same path | `20fcdf6` | This project's directory on gannet; layout adds evidence, assemblies and graph |

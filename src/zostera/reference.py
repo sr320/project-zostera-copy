@@ -24,9 +24,12 @@ Three sources, named by ``source:`` in data/reference/genome_assemblies.yaml:
 * ``figshare``       the files registered under the assembly, found in the
                      Figshare article its DOI names. No login.
 * ``jgi_phytozome``  the files registered under the assembly, found in JGI's
-                     file list for the Phytozome genome. Listing is public;
-                     downloading needs a JGI token in ``ZOSTERA_JGI_TOKEN``,
-                     or the file put in the bundle directory by hand.
+                     file list for the Phytozome genome. Listing is public.
+                     With ``public_mirror`` registered (JGI's Phytozome bundle
+                     directory at NERSC) the files come from there, no login.
+                     Without it, downloading needs a JGI token in
+                     ``ZOSTERA_JGI_TOKEN``, or the file put in the bundle
+                     directory by hand.
 
 For the last two, the registry holds each file's name, size and MD5. The
 host's current listing must agree with it, so a file replaced upstream stops
@@ -511,9 +514,13 @@ def _plan_jgi(record: dict, get_text) -> dict:
             raise ReferenceError(f"{reg['name']} is not in JGI's list for Phytozome genome {genome_id} ({api})")
         h = hosted[reg["name"]]
         _agree(record, reg, h.get("md5sum"), h.get("file_size"), "JGI")
-        files.append({"remote": reg["name"], "url": f"{JGI_DOWNLOAD}/{h['_id']}/", "md5": reg["md5"],
-                      "local": local, "unpack": unpack, "needs_token": True,
-                      "status": h.get("file_status", "")})
+        entry = {"remote": reg["name"], "md5": reg["md5"], "local": local, "unpack": unpack}
+        if record.get("public_mirror"):
+            # Same file names, no login. What arrives is still held to the MD5 JGI's own list gives.
+            entry["url"] = f"{record['public_mirror'].rstrip('/')}/{urllib.parse.quote(reg['name'])}"
+        else:
+            entry.update(url=f"{JGI_DOWNLOAD}/{h['_id']}/", needs_token=True, status=h.get("file_status", ""))
+        files.append(entry)
     return {"base_url": api, "files": files}
 
 
