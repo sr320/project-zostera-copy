@@ -256,34 +256,49 @@ rate, preemption cost, quota). The truth set, at 178–230x, follows with
 
 ### Once: environment, images, reference
 
-On a klone login node, with the repo cloned to `~/project-zostera-copy`. One
-conda environment holds Nextflow, Java and `zostera` (Python 3.10 or later),
-as AREE's did:
+Done on klone 2026-12-02 in about an hour, as below.
+
+The repo goes on the lab fileset with the other klone projects (AREE,
+white-whale), not in the 10 GB home directory: the head job writes its logs
+and `.nextflow/` into the checkout. On a login node:
 
 ```bash
-mamba create -y -n zostera -c bioconda -c conda-forge python=3.12 nextflow openjdk=17
+cd /gscratch/srlab/$USER/github && git clone https://github.com/sr320/project-zostera-copy.git && cd project-zostera-copy
 ```
+
+The environment build and the image pulls are too heavy for a login node, and
+Apptainer is on compute nodes; take one for both:
 
 ```bash
-conda activate zostera && cd ~/project-zostera-copy && pip install -e .
+salloc -A coenv -p compute -c 4 --mem 16G -t 3:00:00
 ```
 
-Check room on the lab fileset (and on scrubbed, which Apptainer may touch):
+One conda environment holds Nextflow, Java and `zostera` (Python 3.10 or
+later), as AREE's did. The lab's miniforge (`/gscratch/srlab/$USER/miniforge3`)
+already puts environments on gscratch (`conda config --show envs_dirs`); check
+that before the first build if yours is a different install. About 10 min:
 
 ```bash
-hyakstorage /gscratch/srlab && hyakstorage /gscratch/scrubbed
+mamba create -y -n zostera -c conda-forge -c bioconda python=3.12 nextflow openjdk=17 && conda activate zostera && pip install -e . && nextflow -version
 ```
 
-Pull the container images one at a time (as on raven; avoids the blob-cache
-collision):
+pip may take numpy from `~/.local` rather than install it in the environment
+(it did on 2026-12-02: numpy 2.3.0). That works; if `~/.local` changes,
+`pip install --ignore-installed numpy` puts a copy in the environment.
+
+Check room on the lab fileset (a batch peaks near 250 GB), then pull the
+container images one at a time (as on raven; avoids the blob-cache collision).
+Seven images, a few minutes:
 
 ```bash
-bin/pull-images.sh klone
+hyakstorage /gscratch/srlab; bin/pull-images.sh klone
 ```
 
-Copy the reference bundle from gannet over HTTPS (no key needed), as a job.
-It checks every file the provenance lists against its SHA-256, and the
-bwa-mem2 index against the FASTA it was built from:
+Then `exit` the compute node, and from the checkout on the login node copy the
+reference bundle from gannet over HTTPS (no key needed), as a job. It checks
+every file the provenance lists against its SHA-256, and the bwa-mem2 index
+against the FASTA it was built from; it ends `ok: ... matches its provenance`
+(2.0 GB, a few minutes on klone):
 
 ```bash
 sbatch bin/klone-fetch-reference.sh
@@ -295,7 +310,7 @@ In every shell, with the environment active (`sbatch` passes it on to the
 head job):
 
 ```bash
-conda activate zostera && cd ~/project-zostera-copy && git pull && pip install -e .
+conda activate zostera && cd /gscratch/srlab/$USER/github/project-zostera-copy && git pull && pip install -e .
 ```
 
 ```bash
