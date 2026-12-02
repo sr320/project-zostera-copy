@@ -99,6 +99,18 @@ def build(repo: Path, accession: str, ledger: dict[str, dict], *,
     return rows, notes
 
 
+def aligned_url(base: str, row: dict, assembly: str) -> str:
+    """Where gannet holds a plant's full-depth CRAM (data/data_host.yaml layout)."""
+    return f"{base}/alignments/{row['bioproject']}/{row['sample_id']}/{row['sample_id']}.{assembly}.cram"
+
+
+def skip_aligned(rows: list[dict], exists: Callable[[str], bool], base: str, assembly: str
+                 ) -> tuple[list[dict], list[str]]:
+    """Rows of plants whose CRAM is not on gannet yet, and the plants left out."""
+    done = sorted({r["sample_id"] for r in rows if exists(aligned_url(base, r, assembly))})
+    return [r for r in rows if r["sample_id"] not in set(done)], done
+
+
 def limit_samples(rows: list[dict], limit: int | None) -> list[dict]:
     """At most `limit` plants (first by sample_id), with all their runs; rows sorted."""
     rows = sorted(rows, key=lambda r: (r["sample_id"], r["run_accession"]))

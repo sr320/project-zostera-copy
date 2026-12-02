@@ -229,11 +229,133 @@ Once that has finished cleanly, remove the batch's work directory
 
 ## On klone
 
-The same commands with `-profile klone`, after `bin/pull-images.sh klone`:
-tasks go to `ckpt-all` with account `srlab`, are capped at 4.5 h and retried
-six times; work and caches are on `/gscratch/srlab`; fastp, bwa-mem2 and
-markdup use the node's `/scr`. The Hyak rolling window (PLAN.md section 4)
-is not built yet: it is sized from the raven pilot's cost per plant.
+The same workflows with `-profile klone`: tasks go to `ckpt-all` (account
+`srlab`), each capped at the 4.5 h checkpoint window and retried six times;
+the chunked alignment keeps every task inside that window. Work, caches and
+results go on the lab fileset `/gscratch/srlab/$USER/zostera`, never
+`/gscratch/scrubbed`, whose shared quota filled and killed white-whale runs on
+2026-11-25; fastp, bwa-mem2 and markdup use the node's `/scr`. Lessons from
+white-whale and AREE: the Nextflow head job runs on a non-preemptible
+partition, never on a login node or `ckpt-all`; `TMPDIR` is never exported in
+it (Slurm passes it into every task's container).
+
+The Hyak rolling window (PLAN.md section 4), which admits plants only as space
+frees up, is not built. Until it is, run klone in batches of about ten plants
+(about 100 GB of JGI FASTQ: the work directory peaks near 2.5 times that), and
+clear the work directory between batches.
+
+### Which plants
+
+Only plants on gannet can run. The mirror takes up to 500 GB a night in
+`data/mirror_projects.yaml` order: from ENA sizes, the first night brings the
+truth set and the Finnish clone, the second the first 40 or so JGI plants.
+The first klone batch is ten JGI plants: small, typical of the panel, and
+enough to measure what PLAN.md lists as unknown (gannet to klone transfer
+rate, preemption cost, quota). The truth set, at 178–230x, follows with
+`--downsample_ladder 30,15,8`.
+
+### Once: environment, images, reference
+
+On a klone login node, with the repo cloned to `~/project-zostera-copy`. One
+conda environment holds Nextflow, Java and `zostera` (Python 3.10 or later),
+as AREE's did:
+
+```bash
+mamba create -y -n zostera -c bioconda -c conda-forge python=3.12 nextflow openjdk=17
+```
+
+```bash
+conda activate zostera && cd ~/project-zostera-copy && pip install -e .
+```
+
+Check room on the lab fileset (and on scrubbed, which Apptainer may touch):
+
+```bash
+hyakstorage /gscratch/srlab && hyakstorage /gscratch/scrubbed
+```
+
+Pull the container images one at a time (as on raven; avoids the blob-cache
+collision):
+
+```bash
+bin/pull-images.sh klone
+```
+
+Copy the reference bundle from gannet over HTTPS (no key needed), as a job.
+It checks every file the provenance lists against its SHA-256, and the
+bwa-mem2 index against the FASTA it was built from:
+
+```bash
+sbatch bin/klone-fetch-reference.sh
+```
+
+### Each batch
+
+In every shell, with the environment active (`sbatch` passes it on to the
+head job):
+
+```bash
+conda activate zostera && cd ~/project-zostera-copy && git pull && pip install -e .
+```
+
+```bash
+export ZOSTERA_REFERENCE=/gscratch/srlab/$USER/zostera/reference ZOSTERA_RESULTS=/gscratch/srlab/$USER/zostera/results
+```
+
+The sample sheet: the first ten JGI plants (by `sample_id`) that are on
+gannet and not yet aligned there. `--skip-aligned` asks gannet for each plant's
+CRAM, so the next batch's sheet, made the same way, picks up where this one
+stopped. It reads ENA and the gannet ledgers; a login node is fine for this:
+
+```bash
+zostera samplesheet --dataset jgi_range_wide --skip-aligned --limit 10 --out samplesheets/klone-batch1.tsv
+```
+
+The head job (`bin/klone-head.sbatch`: 2 CPUs, 8 GB, 4 days on `coenv
+compute`; when that is full, `sbatch -A srlab -p cpu-g2-mem2x ...` or `-A
+coenv -p cpu-g2`, white-whale's order; `hyakalloc` shows what is free):
+
+```bash
+sbatch bin/klone-head.sbatch align --samplesheet samplesheets/klone-batch1.tsv
+```
+
+Its log is `zostera-head-<job id>.log` in the checkout; `squeue -u $USER`
+shows the head job and its `nf-` task jobs. After any stop, the same command
+with `-resume` added. Nextflow's head job downloads each FASTQ from gannet into
+the work directory, and fastp checks its MD5 before trimming.
+
+When it has finished, on klone:
+
+```bash
+zostera qc
+```
+
+Copy number runs once per BioProject, and each JGI plant is its own:
+
+```bash
+for bp in $(tail -n +2 samplesheets/klone-batch1.tsv | cut -f3 | sort -u); do zostera copynumber --bioproject $bp; done
+```
+
+### Results to gannet, then clear
+
+Klone can read gannet but has no key to write to it. Until it has one, pull
+the results to raven and upload from there, in a shell that will prompt for
+klone's Duo:
+
+```bash
+rsync -av klone.hyak.uw.edu:/gscratch/srlab/sr320/zostera/results/ /home/shared/8TB_HDD_03/sr320/zostera/results/
+```
+
+then step 7 on raven. Once gannet has them, on klone remove the batch's work
+directory and results:
+
+```bash
+rm -rf /gscratch/srlab/$USER/zostera/work /gscratch/srlab/$USER/zostera/results
+```
+
+Record each batch's wall time, CPU hours (from the run's
+`runs/<name>/run_manifest.json` and `sacct`), and how long the FASTQ took to
+arrive from gannet: they size the rolling window.
 
 ## Testing
 

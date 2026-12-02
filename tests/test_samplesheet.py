@@ -154,3 +154,39 @@ def test_cli_reads_each_ledger_from_gannet(repo, tmp_path, monkeypatch):
     assert sorted(u.rsplit("/raw/", 1)[1] for u in asked) == ["PRJT/mirror_manifest.tsv", "PRJU/mirror_manifest.tsv"]
     assert "1 of 2 BioProject(s) have no run on gannet yet" in res.output
     assert len(list(csv.DictReader(out.open(), delimiter="\t"))) == 4
+
+
+def test_skip_aligned_leaves_out_plants_on_gannet(repo):
+    rows, _ = samplesheet.build(repo, "PRJT", _ledger(ALL), fetch_runs=_fetch)
+    base = "https://gannet.test/project"
+    present = {samplesheet.aligned_url(base, {"bioproject": "PRJT", "sample_id": "JS201"}, "ASM")}
+    kept, done = samplesheet.skip_aligned(rows, present.__contains__, base, "ASM")
+    assert done == ["JS201"]
+    assert sorted({r["sample_id"] for r in kept}) == ["B_4", "SE_3"]
+    assert "https://gannet.test/project/alignments/PRJT/JS201/JS201.ASM.cram" in present
+
+
+def test_url_exists():
+    import urllib.error
+
+    from zostera.net import url_exists
+
+    class Ok:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def opener(code):
+        def f(req, timeout):
+            assert req.get_method() == "HEAD"
+            if code == 200:
+                return Ok()
+            raise urllib.error.HTTPError(req.full_url, code, "x", {}, None)
+        return f
+
+    assert url_exists("https://x/a", opener=opener(200)) is True
+    assert url_exists("https://x/a", opener=opener(404)) is False
+    with pytest.raises(urllib.error.HTTPError):
+        url_exists("https://x/a", opener=opener(500), backoff=[], sleep=lambda s: None)

@@ -42,3 +42,23 @@ def get_text(url: str, *, timeout: float = TIMEOUT, backoff: list[float] = BACKO
                 raise
             sleep(backoff[attempt])
     raise AssertionError("unreachable")
+
+
+def url_exists(url: str, *, timeout: float = TIMEOUT, backoff: list[float] = BACKOFF,
+               sleep=time.sleep, opener=urllib.request.urlopen) -> bool:
+    """Whether a HEAD request for `url` succeeds (404 is False), tried through transient failures."""
+    req = urllib.request.Request(url, method="HEAD")
+    for attempt in range(len(backoff) + 1):
+        try:
+            with opener(req, timeout=timeout):  # noqa: S310 - gannet
+                return True
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return False
+            if not _transient(exc) or attempt == len(backoff):
+                raise
+        except (urllib.error.URLError, HTTPException, OSError):
+            if attempt == len(backoff):
+                raise
+        sleep(backoff[attempt])
+    raise AssertionError("unreachable")
