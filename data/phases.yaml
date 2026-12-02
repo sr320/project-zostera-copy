@@ -5,7 +5,7 @@ phases:
   - id: "0"
     title: Inventory
     status: in_progress
-    note: ENA run inventory taken 2026-12-01. Reference and California assemblies located 2026-12-01 (data/reference/genome_assemblies.yaml); none downloaded. Curated metadata/samples.tsv and literature review still to do.
+    note: ENA run inventory taken 2026-12-01. Reference and California assemblies located 2026-12-01 (data/reference/genome_assemblies.yaml); v3.1 and Zmar913-Mar3 bundles fetched and verified locally, not yet on gannet. Data use terms in docs/data_use.md. Curated metadata/samples.tsv and literature review still to do.
   - id: 0b
     title: Mirror to gannet
     status: not_started
