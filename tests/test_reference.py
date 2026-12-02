@@ -159,6 +159,10 @@ def test_real_registry_is_usable():
             wanted = [local for _, local, _ in _wanted_registry_files(a)]
             assert wanted[:2] == ["genomic.fna", "genomic.gff3"], a["assembly_id"]
     jgi = resolve_assembly(REPO_ROOT)
+    from zostera.reference import data_use_text
+    notice = data_use_text(jgi)
+    assert "US Department of Energy Joint Genome Institute" in notice and "Unrestricted" in notice
+    assert all(data_use_text(a) for a in assemblies if a["source"] != "ncbi" or a.get("data_policy"))
     assert [f["name"] for f, _, _ in _wanted_registry_files(jgi)][:2] == [
         "Zmarina_668_v2.0.fa.gz", "Zmarina_668_v3.1.gene_exons.gff3.gz"]
 
@@ -263,6 +267,8 @@ def test_fetch_figshare_bundle(repo, tmp_path):
     assert prov["source"] == "figshare" and prov["annotation_format"] == "gff3" and prov["licence"] == "CC BY 4.0"
     assert prov["feature_counts"] == {"genes": 2, "exons": 3}
     assert not (dest / "md5checksums.txt").exists()
+    notice = (dest / "DATA_USE.txt").read_text()
+    assert "Terms: CC BY 4.0" in notice and "https://doi.org/10.6084/m9.figshare.123.v1" in notice
     assert check_bundle(dest) == []
 
 
@@ -298,6 +304,7 @@ def test_jgi_fetch_sends_the_token(repo, tmp_path):
     assert (dest / "Zjgi_v3.1.readme.txt").read_text() == "read me\n"
     assert prov["source"] == "jgi_phytozome" and prov["feature_counts"] == {"genes": 2, "exons": 3}
     assert "abc" not in (dest / "reference_provenance.json").read_text()
+    assert not (dest / "DATA_USE.txt").exists()       # nothing registered for this fixture
     assert check_bundle(dest) == []
 
 

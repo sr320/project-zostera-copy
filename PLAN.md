@@ -75,7 +75,7 @@ across Zosteraceae) for testing whether copy number tracks expression.
 
 | Species | Data | Use |
 |---|---|---|
-| *Z. japonica* | ~330 individuals at ~27 Gb each in 16 population projects from China, Japan and Korea (PRJNA1129284–PRJNA1132576), plus 106 runs in PRJNA1344808; 9.8 Tb, about 7 TB of FASTQ | A second, intertidal species with its own latitudinal gradient. Would do for eelgrass what Pacific herring does for Atlantic herring. Out of scope until decided (section 7) |
+| *Z. japonica* | ~330 individuals at ~27 Gb each in 16 population projects from China, Japan and Korea (PRJNA1129284–PRJNA1132576), plus 106 runs in PRJNA1344808; 9.8 Tb, about 7 TB of FASTQ | A second, intertidal species with its own latitudinal gradient. Would do for eelgrass what Pacific herring does for Atlantic herring. Out of scope until decided (section 8) |
 | *Z. noltei* | 17 individuals, Germany (PRJNA1130684) | Too few sites for spatial tests |
 | *Z. pacifica*, hybrids | PRJNA1237350 | Outgroup for polarising variants; hybrids kept out of population tests |
 
@@ -331,7 +331,7 @@ cost per sample.
 
 | Phase | Work | Deliverable |
 |---|---|---|
-| 0. Inventory | Metadata curation; literature review (eelgrass genome papers, the source study for each dataset, published SV/CNV loci, candidate gene families); build the reference bundles listed in `data/reference/genome_assemblies.yaml` | `metadata/samples.tsv`; reference list; candidate list |
+| 0. Inventory | Data use terms per dataset (`docs/data_use.md`); metadata curation; literature review (eelgrass genome papers, the source study for each dataset, published SV/CNV loci, candidate gene families); build the reference bundles listed in `data/reference/genome_assemblies.yaml` | `metadata/samples.tsv`; reference list; candidate list |
 | 0b. Mirror | Create the gannet directory; vendor `mirror-fastq` from herring with the project-list change; nightly mirror from raven | All included FASTQ on gannet with ledgers |
 | 1. Pilot | Reference bundle with organelle decoys; ~40 samples spanning every study aligned on raven; one small study end to end on `ckpt-all` through the rolling window, including the clear step | Working workflow; cost per sample; proof that the Hyak budget holds |
 | 2. Validation | Truth set from long reads; downsampling; ramet concordance; genet assignment | Sensitivity and FDR by type, size and depth; error rate; thresholds; genet table |
@@ -372,7 +372,27 @@ deletions relative to v3.1 and to whole-gene depth.
 - **Hyak storage and preemption.** The rolling window (section 4) bounds the
   first; chunked, idempotent tasks bound the second.
 
-## 7. Decisions needed
+## 7. Data use and acknowledgments
+
+Full account in `docs/data_use.md`. In short:
+
+- **JGI data** (the v3.1 reference and the 201-plant resequencing panel) come
+  under JGI's Data Usage Policy. Both are past its restrictions: the reference
+  belongs to a 2012 proposal, was published in 2021, and is marked
+  Unrestricted by JGI; the panel has been public since 2019. Genome-wide
+  analyses are therefore open and a copy may be kept on gannet. Any
+  publication carries JGI's acknowledgment sentence, cites Phytozome and the
+  genome papers, and is reported to JGI.
+- **California assemblies** are CC BY 4.0: cite the paper and Figshare DOIs.
+- **Canadian assemblies** are under the Canadian BioGenome Project's release
+  policy, not yet read. Until it is, they are used only as extra haplotypes
+  in the pangenome and no genome-wide description of them is published.
+- **All other reads** are unrestricted INSDC data; each source study is cited.
+- gannet's `v1_web` is public, so anything staged there is redistributed.
+  Bundles carry a `DATA_USE.txt`; data still under a reservation must not go
+  there.
+
+## 8. Decisions needed
 
 1. Whether *Z. japonica* is in scope. Recommended: stretch. It adds about
    7 TB to the mirror and needs its own reference, and the *Z. marina* plan
