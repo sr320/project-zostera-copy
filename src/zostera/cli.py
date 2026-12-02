@@ -410,3 +410,100 @@ def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs):
     path = samplesheet.write(rows, Path(out) if out else repo / "samplesheets" / f"{name}.tsv")
     click.echo(f"Wrote {path}: {len(rows)} run(s), {len({r['sample_id'] for r in rows})} plant(s), "
                f"{len({r['bioproject'] for r in rows})} BioProject(s)")
+
+
+def _assembly_and_bundle(repo: Path, assembly: str | None, reference_dir: str | None) -> tuple[str, Path]:
+    """Assembly name as the align workflow writes it into file names, and its bundle directory.
+
+    The workflow names files after the bundle directory (`genome_assembly`), so
+    a --reference-dir given without --assembly names the assembly too.
+    """
+    from zostera.reference import bundle_name, default_bundle_dir, resolve_assembly
+
+    if reference_dir and not assembly:
+        return Path(reference_dir).name, Path(reference_dir)
+    name = bundle_name(resolve_assembly(repo, assembly))
+    return name, Path(reference_dir) if reference_dir else default_bundle_dir(repo, name)
+
+
+def _results_dir(results: str | None) -> Path:
+    import os
+
+    base = results or os.environ.get("ZOSTERA_RESULTS")
+    if not base:
+        raise click.ClickException("set ZOSTERA_RESULTS or pass --results")
+    return Path(base)
+
+
+@main.command("qc")
+@click.option("--bioproject", "bioprojects", multiple=True,
+              help="Only this BioProject (repeatable; default: every one under alignments/).")
+@click.option("--assembly", default=None,
+              help="Assembly the plants were aligned to (default: the registry's default).")
+@click.option("--results", default=None, type=click.Path(file_okay=False, exists=True),
+              help="Align workflow outdir (default: $ZOSTERA_RESULTS).")
+@click.option("--reference-dir", default=None, type=click.Path(file_okay=False, exists=True),
+              help="Reference bundle, for features/organelles.bed (default: $ZOSTERA_REFERENCE/<NAME>).")
+@click.option("--out", default=None, type=click.Path(dir_okay=False),
+              help="Default: <results>/qc/alignment_qc.<ASSEMBLY>.tsv.")
+@click.option("--force", is_flag=True, help="Re-read every plant, ignoring cached summaries.")
+def qc_cmd(bioprojects, assembly, results, reference_dir, out, force):
+    """One row per aligned plant: mapping, duplication, organelle share, nuclear depth (docs/qc.md)."""
+    from zostera import alignqc
+    from zostera.reference import ReferenceError
+
+    repo = _repo()
+    res_dir = _results_dir(results)
+    try:
+        asm, bundle = _assembly_and_bundle(repo, assembly, reference_dir)
+        rows, notes = alignqc.build(res_dir, repo, asm, bundle, bioprojects=list(bioprojects) or None,
+                                    force=force, log=lambda m: None)
+    except (alignqc.AlignQCError, ReferenceError) as exc:
+        raise click.ClickException(str(exc)) from None
+    for n in notes:
+        click.echo(click.style(f"note: {n}", fg="yellow"), err=True)
+    if not rows:
+        raise click.ClickException(f"no plant aligned to {asm} could be summarised")
+    path = alignqc.write(rows, Path(out) if out else res_dir / "qc" / f"alignment_qc.{asm}.tsv")
+    show = ["sample_id", "bioproject", "nuclear_depth_q20", "mapped_pct", "duplication_pct", "organelle_pct",
+            "evenness_q20", "flags"]
+    click.echo(_table([{c: "NA" if r.get(c) is None else r[c] for c in show} for r in rows[:40]], show))
+    if len(rows) > 40:
+        click.echo(f"... and {len(rows) - 40} more")
+    flagged = sum(bool(r["flags"]) for r in rows)
+    click.echo(f"\nWrote {path}: {len(rows)} plant(s), {flagged} flagged")
+
+
+@main.command("copynumber")
+@click.option("--bioproject", required=True, help="BioProject whose depth tracks to convert.")
+@click.option("--assembly", default=None,
+              help="Assembly the plants were aligned to (default: the registry's default).")
+@click.option("--results", default=None, type=click.Path(file_okay=False, exists=True),
+              help="Align workflow outdir with depth/ (default: $ZOSTERA_RESULTS).")
+@click.option("--reference-dir", default=None, type=click.Path(file_okay=False, exists=True),
+              help="Reference bundle (default: $ZOSTERA_REFERENCE/<NAME>).")
+@click.option("--sample", "samples", multiple=True, help="Only this plant (repeatable).")
+@click.option("--min-mappability", default=0.9, show_default=True, type=float)
+@click.option("--min-chrom-len", default=5_000_000, show_default=True, type=int,
+              help="Fit only on sequences at least this long (v3.1: Chr01-Chr06 and scaffold_7).")
+@click.option("--force", is_flag=True, help="Redo plants that already have copy number.")
+def copynumber_cmd(bioproject, assembly, results, reference_dir, samples, min_mappability, min_chrom_len, force):
+    """GC-correct and BUSCO-normalise depth into copy number, per plant and per BioProject.
+
+    Writes <results>/copynumber/<BIOPROJECT>/ (docs/copynumber.md).
+    """
+    from zostera.copynumber import CopyNumberError, Params, run_bioproject
+    from zostera.reference import ReferenceError
+
+    repo = _repo()
+    res_dir = _results_dir(results)
+    try:
+        asm, bundle = _assembly_and_bundle(repo, assembly, reference_dir)
+        res = run_bioproject(res_dir, bioproject, asm, bundle, samples=list(samples) or None, force=force,
+                             p=Params(min_mappability=min_mappability, min_chrom_len=min_chrom_len), log=click.echo)
+    except (CopyNumberError, ReferenceError) as exc:
+        raise click.ClickException(str(exc)) from None
+    if res["skipped"]:
+        click.echo(f"Already done (use --force to redo): {', '.join(res['skipped'])}")
+    click.echo(f"Wrote {res['out_dir']}: {len(res['done'])} plant(s) now, "
+               f"{len(res['done']) + len(res['skipped'])} in the cohort files")

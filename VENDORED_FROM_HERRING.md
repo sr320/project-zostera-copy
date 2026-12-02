@@ -28,7 +28,7 @@ variables). Other changes:
 | `site/index.html` | same path | `2a0881a` | Text, taxa, the panel's site rows and the coastline chart |
 | `.github/workflows/pages.yml` | same path | `2a0881a` | Command name |
 | `tests/test_dashboard.py` | same path | `2a0881a` | Rewritten on an eelgrass fixture: panel roll-up, sites and coastlines |
-| `pyproject.toml`, `.gitignore` | same paths | `4267ba9`, `9f6afdf` | Name and description; numpy dropped until a step needs it |
+| `pyproject.toml`, `.gitignore` | same paths | `4267ba9`, `9f6afdf` | Name and description |
 | `src/zostera/reference.py` organelles (`organelle_scaffold_rows`, `fetch_organelles`, `write_decoys`) | none | | New: organelle scaffolds already in an assembly are named in `features/organelles.bed`; decoys are appended as `alignment.fna` only for an assembly registered with `organelle_decoys: true`; provenance names `alignment_fasta` |
 | `src/zostera/samplesheet.py`, `src/zostera/cli.py` (`zostera samplesheet`) | `src/herring/samplesheet.py`, `src/herring/cli.py` | `9f6afdf`, `4267ba9` | Plants and included runs from `metadata/samples.tsv` instead of ENA's sample alias; one sheet can span BioProjects (`--accession` repeatable, `--dataset`), with ENA and gannet read several at once |
 | `tests/test_samplesheet.py` | same path | `9f6afdf` | Rewritten on a sample-table fixture |
@@ -37,11 +37,12 @@ variables). Other changes:
 | `workflows/align/`, `modules/align.nf` | same paths | `405298c`, `3a233de`, `fb9f07c` | FASTA from `alignment_fasta`, and the index checked against it; 500 bp windows; `samtools idxstats` added to SAMPLE_STATS for the organelle share; bwa-mem2 memory 24 GB |
 | `bin/pull-images.sh`, `assets/NO_FILE` | same paths | `4496df2`, `9f6afdf` | None |
 | `tests/fixtures/make_workflow_fixtures.py`, `.github/workflows/nextflow.yml` | same paths | `9f6afdf` | A 5 kb chloroplast scaffold carrying a quarter of each library's reads, and its `organelles.bed`; CI also checks an idxstats file |
-| `docs/workflows.md` | same path | `fb9f07c` | Rewritten for eelgrass: organelles, the JS201 pilot on raven, no copy number step yet |
-
-Not vendored yet: herring's copy number step (`herring copynumber`,
-`docs/copynumber.md`). It needs the BUSCO baseline from the reference workflow
-and a few aligned plants first.
+| `docs/workflows.md` | same path | `fb9f07c` | Rewritten for eelgrass: organelles, the JS201 pilot on raven, QC and copy number steps |
+| `src/zostera/copynumber.py`, `src/zostera/cli.py` (`zostera copynumber`) | `src/herring/copynumber.py`, `src/herring/cli.py` | `4267ba9` | 500 bp windows and a 201-window regional GC span (about 100 kb); sequences in `features/organelles.bed` masked; sequence lengths from `genomic.fna.fai` when there is no `chrom.sizes`; a clear error when no window passes the mask; `--min-chrom-len`; the assembly named as the align workflow names files (`bundle_name`, or the `--reference-dir` folder) |
+| `tests/test_copynumber.py` | same path | `4267ba9` | 500 bp windows; an organelle scaffold that must be masked; simulated gene depth is the mean over the gene's windows, as mosdepth reports it (herring's fixture took the first window's GC only, and passed by luck of the random draw) |
+| `docs/copynumber.md` | same path | `4267ba9` | Rewritten for eelgrass; herring's results kept as what to check for |
+| `src/zostera/alignqc.py`, `src/zostera/cli.py` (`zostera qc`), `tests/test_alignqc.py`, `docs/qc.md` | none | | New: one row per plant from fastp, flagstat, stats, markdup, idxstats and mosdepth, with the organelle share and plant metadata |
+| `pyproject.toml` | same path | `4267ba9` | numpy back, for copy number |
 
 When vendoring more, add a row with the herring commit
 (`git -C <herring checkout> log -1 --format=%h -- <file>`).

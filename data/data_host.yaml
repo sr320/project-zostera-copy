@@ -17,6 +17,8 @@ layout:
   references: "reference/<ASSEMBLY>/"
   alignments: "alignments/<BIOPROJECT>/<sample>/"
   depth: "depth/<BIOPROJECT>/<sample>/"
+  qc: "qc/"                                      # zostera qc: alignment_qc.<ASSEMBLY>.tsv
+  copynumber: "copynumber/<BIOPROJECT>/<sample>/" # zostera copynumber; cohort files in copynumber/<BIOPROJECT>/
   evidence: "evidence/<BIOPROJECT>/<sample>/"    # per-sample caller output: delly BCF, manta candidates, gVCF
   assemblies: "assemblies/"                      # truth-set assemblies
   graph: "graph/"                                # pangenome graph and indexes
