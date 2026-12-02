@@ -340,7 +340,11 @@ def samples_cmd(fetch, check_only):
 @click.option("--ledger", default=None, type=click.Path(exists=True, dir_okay=False),
               help="Read this mirror_manifest.tsv instead of gannet's (one --accession only).")
 @click.option("--jobs", default=8, show_default=True, help="ENA and gannet requests at once.")
-def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs):
+@click.option("--skip-aligned", is_flag=True,
+              help="Leave out plants whose CRAM is already on gannet (before --limit), for the next batch.")
+@click.option("--assembly", default=None,
+              help="Assembly for --skip-aligned (default: the registry's default).")
+def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs, skip_aligned, assembly):
     """Write the workflows/align sample sheet for the runs already on gannet.
 
     Plants and runs come from metadata/samples.tsv (only runs marked include),
@@ -402,10 +406,31 @@ def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs):
     if waiting and len(accs) > 1:
         click.echo(click.style(f"note: {len(waiting)} of {len(accs)} BioProject(s) have no run on gannet yet",
                                fg="yellow"), err=True)
+    done: list[str] = []
+    if skip_aligned:
+        from zostera.net import url_exists
+        from zostera.reference import ReferenceError, bundle_name, resolve_assembly
+
+        gbase = (load_data_host(repo).get("url_base") or "").rstrip("/")
+        try:
+            asm = bundle_name(resolve_assembly(repo, assembly))
+        except ReferenceError as exc:
+            raise click.ClickException(str(exc)) from None
+        urls = sorted({samplesheet.aligned_url(gbase, r, asm) for r in rows})
+        try:
+            with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+                present = {u for u, ok in zip(urls, pool.map(url_exists, urls), strict=True) if ok}
+        except (urllib.error.URLError, OSError) as exc:
+            raise click.ClickException(f"could not ask gannet which plants are aligned: {exc}") from None
+        rows, done = samplesheet.skip_aligned(rows, present.__contains__, gbase, asm)
+        if done:
+            click.echo(f"note: {len(done)} plant(s) already aligned on gannet, left out", err=True)
     rows = samplesheet.limit_samples(rows, limit)
     if not rows:
-        raise click.ClickException(f"no run of {', '.join(accs[:3])}{'...' if len(accs) > 3 else ''} "
-                                   "is fully on gannet yet")
+        what = f"{', '.join(accs[:3])}{'...' if len(accs) > 3 else ''}"
+        if skip_aligned and done:
+            raise click.ClickException(f"every plant of {what} on gannet is already aligned")
+        raise click.ClickException(f"no run of {what} is fully on gannet yet")
     name = dataset or (accs[0] if len(accs) == 1 else "samplesheet")
     path = samplesheet.write(rows, Path(out) if out else repo / "samplesheets" / f"{name}.tsv")
     click.echo(f"Wrote {path}: {len(rows)} run(s), {len({r['sample_id'] for r in rows})} plant(s), "
