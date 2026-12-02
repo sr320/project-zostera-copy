@@ -4,7 +4,8 @@
 #   sbatch bin/klone-head.sbatch align --samplesheet samplesheets/klone-batch1.tsv
 #   sbatch bin/klone-head.sbatch align --samplesheet samplesheets/klone-batch1.tsv -resume
 #
-# Submit from the repo checkout on a klone login node. The first argument is
+# Submit from the repo checkout (/gscratch/srlab/$USER/github/project-zostera-copy)
+# on a klone login node. The first argument is
 # the workflow (align or reference); the rest go to `nextflow run`. Tasks go
 # to ckpt-all through the klone profile; this job only drives them, so it
 # runs on a non-preemptible partition (a preempted head job stops the run).
