@@ -8,7 +8,7 @@
  *     -> MERGE_MARKDUP per sample (all runs; CRAM)
  *     -> SAMPLE_STATS (samtools stats, flagstat, idxstats: reads per sequence, so organelle share)
  *     -> MOSDEPTH at each depth_mapq (windows of window_size, and genes if annotated)
- *     -> NUCLEAR_DEPTH (median MAPQ 0 window depth off the organelles)
+ *     -> NUCLEAR_DEPTH (median MAPQ 0 depth over callable windows off the organelles)
  *     -> DOWNSAMPLE to downsample_to above downsample_above, and to each downsample_ladder depth
  *     -> RUN_MANIFEST
  *
@@ -140,6 +140,10 @@ workflow {
     def orgBed = file("${bundle}/features/organelles.bed")
     def organelles = orgBed.exists() ? orgBed : file("${projectDir}/../../assets/NO_FILE")
     def downsampling = params.downsample_to || ladder()
+    def windowsTable = file("${bundle}/windows/windows_${params.window_size}.tsv.gz")
+    if (downsampling && !windowsTable.exists()) {
+        error "${windowsTable} is missing; run workflows/reference first (downsampling measures depth on callable windows)"
+    }
     if (downsampling && !((params.depth_mapq as List).collect { it as int }.contains(0))) {
         error "downsampling reads the MAPQ 0 depth track: keep 0 in depth_mapq"
     }
@@ -194,7 +198,7 @@ workflow {
             tuple(meta, rs.find { it.name.endsWith(".w${params.window_size}.q0.regions.bed.gz") })
         }
         .filter { downsampling && it[1] != null }
-    NUCLEAR_DEPTH(q0_ch, organelles)
+    NUCLEAR_DEPTH(q0_ch, organelles, windowsTable)
     ds_in = NUCLEAR_DEPTH.out.depth
         .map { meta, txt -> tuple(meta.sample_id, txt.text.trim() as double) }
         .join(MERGE_MARKDUP.out.cram.map { meta, cram, crai -> tuple(meta.sample_id, meta, cram, crai) })

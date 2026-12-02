@@ -55,8 +55,21 @@ ESTIMATED_LIBRARY_SIZE: 123456
 
 ORGANELLES = "cp\t0\t2000\tchloroplast\t.\t+\nmt1\t0\t1000\tmitochondrion\t.\t+\nscaffold_9\t0\t1000\tchloroplast_like\t.\t+\n"
 # sequence, length, depth per 500 bp window (scaffold_9 is partly organelle, so nuclear for depth)
-SEQS = {"Chr01": (5000, [20] * 8 + [0, 40]), "scaffold_9": (1000, [20, 20]), "scaffold_3": (1200, [20, 20, 7]),
-        "cp": (2000, [400] * 4), "mt1": (1000, [60, 60])}
+SEQS = {"Chr01": (5000, [20] * 8 + [0, 40]), "Chr02": (6000, [5] * 12), "scaffold_9": (1000, [20, 20]),
+        "scaffold_3": (1200, [20, 20, 7]), "cp": (2000, [400] * 4), "mt1": (1000, [60, 60])}
+# Repeats: all of Chr02 and Chr01's zero-depth window are below the mappability cut.
+LOW_MAPPABILITY = {("Chr02", s) for s in range(0, 6000, 500)} | {("Chr01", 4000)}
+
+
+def _windows_table(bundle: Path) -> None:
+    rows = ["chrom\tstart\tend\tgc\tn_frac\tmappability"]
+    for c, (n, ds) in SEQS.items():
+        for i in range(len(ds)):
+            s = i * 500
+            rows.append(f"{c}\t{s}\t{min(s + 500, n)}\t0.4\t0\t{0.3 if (c, s) in LOW_MAPPABILITY else 1}")
+    (bundle / "windows").mkdir(parents=True, exist_ok=True)
+    with gzip.open(bundle / "windows" / "windows_500.tsv.gz", "wt") as fh:
+        fh.write("\n".join(rows) + "\n")
 
 
 def _plant(results: Path, sample: str, *, total=1000, mapped=950, dup=100, mq0=20, reads=None, depth_scale=1.0):
@@ -101,6 +114,7 @@ def world(tmp_path):
     bundle = tmp_path / "ref" / ASM
     (bundle / "features").mkdir(parents=True)
     (bundle / "features" / "organelles.bed").write_text(ORGANELLES)
+    _windows_table(bundle)
     results = tmp_path / "results"
     _plant(results, "P1")
     _plant(results, "P2", mapped=700, dup=400, depth_scale=0.3,
@@ -135,10 +149,13 @@ def test_summary_of_one_plant(world):
     assert p1["organelle_pct"] == pytest.approx(31.579, abs=1e-3)
     assert p1["organelle_like_pct"] == pytest.approx(5.263, abs=1e-3)
     assert p1["unplaced_pct"] == pytest.approx(10.526, abs=1e-3)
-    # nuclear windows: 10 on Chr01, 2 on scaffold_9, 2 full-length on scaffold_3 (the 200 bp tail is dropped)
+    # Full-length nuclear windows: 10 on Chr01, 12 on Chr02, 2 on scaffold_9, 2 on scaffold_3 (its 200 bp
+    # tail is dropped). Callable: 9 on Chr01 (not the zero-depth one), and those on the scaffolds.
+    assert p1["callable_pct"] == pytest.approx(100 * 13 / 26, abs=1e-3)
     assert p1["nuclear_depth_q0"] == 20.0 and p1["nuclear_depth_q20"] == 18.0
+    assert p1["nuclear_depth_all_q0"] == 12.5          # the repeats pull the every-window median down
     assert p1["q20_over_q0"] == 0.9
-    assert p1["evenness_q20"] == pytest.approx(12 / 14, abs=1e-3)
+    assert p1["evenness_q20"] == pytest.approx(12 / 13, abs=1e-3)
     assert p1["chloroplast_over_nuclear"] == 20.0
     assert p1["site"] == "Hiroshima" and p1["sample_depth_x"] == "35.0"
     assert p1["flags"] == "" and rows[1]["downsampled_to"] == ""
@@ -152,6 +169,14 @@ def test_downsampled_copies_are_listed(world):
         (qc / f"P1.{ASM}.ds{x}.json").write_text("{}")
     rows, _ = alignqc.build(results, repo, ASM, bundle, log=lambda m: None)
     assert rows[0]["downsampled_to"] == "40,15,8"
+
+
+def test_without_a_windows_table_every_window_counts(world):
+    repo, bundle, results = world
+    (bundle / "windows" / "windows_500.tsv.gz").unlink()
+    rows, notes = alignqc.build(results, repo, ASM, bundle, log=lambda m: None)
+    assert any("windows_500.tsv.gz not found" in n for n in notes)
+    assert rows[0]["callable_pct"] is None and rows[0]["nuclear_depth_q0"] == 12.5
 
 
 def test_cache_is_reused_until_an_input_changes(world):
