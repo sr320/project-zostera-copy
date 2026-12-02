@@ -12,10 +12,12 @@ variables instead; see `config/base.config`).
 | 2. Build its index and masks | `nextflow run workflows/reference` | `<bundle>/genomic.fna.fai`, `bwamem2/`, `masks/mappability_k100_e2.bedgraph.gz`, `masks/busco_single_copy.bed`, `windows/windows_500.tsv.gz`, `reference_workflow.json` |
 | 3. Choose runs | `zostera samplesheet --accession <BIOPROJECT>` | `samplesheets/<BIOPROJECT>.tsv` |
 | 4. Align and compute depth | `nextflow run workflows/align` | `$ZOSTERA_RESULTS/alignments/`, `depth/`, `runs/` |
-| 5. Upload | `rsync` to gannet | `reference/`, `alignments/`, `depth/` on gannet |
+| 5. Check each plant | `zostera qc` | `$ZOSTERA_RESULTS/qc/alignment_qc.<ASSEMBLY>.tsv` ([qc.md](qc.md)) |
+| 6. Copy number | `zostera copynumber --bioproject <BIOPROJECT>` | `$ZOSTERA_RESULTS/copynumber/<BIOPROJECT>/` ([copynumber.md](copynumber.md)) |
+| 7. Upload | `rsync` to gannet | `reference/`, `alignments/`, `depth/`, `qc/`, `copynumber/` on gannet |
 
-`<bundle>` is `$ZOSTERA_REFERENCE/Zmarina_668_v3.1`. Herring's copy number
-step comes later; it needs the BUSCO baseline and a few aligned plants first.
+`<bundle>` is `$ZOSTERA_REFERENCE/Zmarina_668_v3.1`. Steps 5 and 6 are
+Python, run where the results are, with no container.
 
 ## Organelles
 
@@ -145,7 +147,26 @@ nextflow run workflows/align -profile raven --samplesheet samplesheets/PRJNA4630
 
 Add `-resume` after any interruption.
 
-### 5. Upload
+### 5–6. Check the plant, then copy number
+
+```bash
+.venv/bin/zostera qc
+```
+
+For JS201, expect `nuclear_depth_q20` somewhat under the nominal 35x (organelle
+reads, unmapped reads and duplicates all take a share), and look at
+`organelle_pct` and `mapped_pct`: they are the first real numbers for how much
+of a leaf library is eelgrass nuclear DNA.
+
+```bash
+.venv/bin/zostera copynumber --bioproject PRJNA463024
+```
+
+Check `genome_median_cn` and `busco_frac_cn_1.5_2.5` in
+`copynumber/PRJNA463024/PRJNA463024.Zmarina_668_v3.1.cn_qc.tsv`
+([copynumber.md](copynumber.md)).
+
+### 7. Upload
 
 The `.gz` originals stay in the bundle so `--check` and re-runs work:
 
@@ -154,7 +175,7 @@ rsync -av $ZOSTERA_REFERENCE/ sr320@gannet.fish.washington.edu:/volume1/v1_web/p
 ```
 
 ```bash
-rsync -av $ZOSTERA_RESULTS/alignments $ZOSTERA_RESULTS/depth $ZOSTERA_RESULTS/runs sr320@gannet.fish.washington.edu:/volume1/v1_web/project-zostera-copy/
+rsync -av $ZOSTERA_RESULTS/alignments $ZOSTERA_RESULTS/depth $ZOSTERA_RESULTS/runs $ZOSTERA_RESULTS/qc $ZOSTERA_RESULTS/copynumber sr320@gannet.fish.washington.edu:/volume1/v1_web/project-zostera-copy/
 ```
 
 Once that has finished cleanly, remove the batch's work directory
