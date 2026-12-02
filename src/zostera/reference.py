@@ -12,6 +12,24 @@ assembly and the assembly_id otherwise. This step writes:
 * ``features/exons.bed`` BED6 per exon, de-duplicated
 * ``gene_info.tsv``      gene id, symbol, description, biotype, position
 
+Organelle reads are a large share of a leaf library, and must land on
+organelle sequence, not on nuclear insertions of organelle DNA (PLAN.md 3.3).
+Two cases, both recorded in ``features/organelles.bed`` (one interval per
+organelle sequence, named by compartment):
+
+* The assembly already holds its organelle genomes as scaffolds (v3.1 does).
+  They are listed under ``organelle_scaffolds`` for the assembly, with any
+  scaffold only partly organelle-like under ``organelle_like_scaffolds``, and
+  checked against the genome's names and lengths. Nothing is added.
+* The assembly is registered with ``organelle_decoys: true``: the organelle
+  genomes marked ``decoy: true`` under ``organelles:`` are fetched from NCBI
+  nuccore into ``organelles.fna``, and ``alignment.fna`` is ``genomic.fna``
+  followed by them.
+
+``reference_provenance.json`` names the FASTA to align to (``alignment_fasta``:
+``alignment.fna`` with decoys, else ``genomic.fna``), so the workflows need not
+know which case a bundle is.
+
 plus the compressed originals, ``reference_provenance.json`` (sources,
 checksums, derivation rules) and ``DATA_USE.txt`` (the source's terms and the
 acknowledgment it asks for; docs/data_use.md). Every download is checked against the MD5 its
@@ -36,12 +54,12 @@ host's current listing must agree with it, so a file replaced upstream stops
 the fetch rather than silently changing the reference.
 
 The compute-heavy parts (faidx, bwa-mem2 index, mappability, BUSCO
-single-copy genes, window tracks) are built by a workflow into the same
-directory; that workflow is not vendored yet.
+single-copy genes, window tracks) are built into the same directory by
+``workflows/reference`` (docs/workflows.md), on ``alignment_fasta``.
 
 Adapted from project-herring-copy's src/herring/reference.py
 (VENDORED_FROM_HERRING.md), itself from project-white-whale: the Figshare and
-JGI sources and the GFF3 feature reader are new here.
+JGI sources, the GFF3 feature reader and the organelle decoys are new here.
 """
 from __future__ import annotations
 
@@ -65,7 +83,7 @@ NCBI_GENOMES_BASE = "https://ftp.ncbi.nlm.nih.gov/genomes/all"
 TIMEOUT = 300
 PROVENANCE_NAME = "reference_provenance.json"
 DATA_USE_NAME = "DATA_USE.txt"
-BUNDLER_VERSION = "1.0.0"
+BUNDLER_VERSION = "1.1.0"   # 1.1: organelle decoys, alignment_fasta
 ASSEMBLIES = Path("data") / "reference" / "genome_assemblies.yaml"
 
 GENOME_FILE = {"_genomic.fna.gz": "genomic.fna"}
@@ -92,6 +110,12 @@ SOURCES = ("ncbi", "figshare", "jgi_phytozome")
 # Phytozome's gene.gff3 has no exon lines, its gene_exons.gff3 does.
 ANNOTATION_ROLES = ("gene_exons_gff3", "genes_gff3")
 EXTRA_ROLES = ("readme", "data_policy")   # kept under their own names, as published
+NCBI_EFETCH_FASTA = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&rettype=fasta&retmode=text&id="
+GENOME_FASTA = "genomic.fna"
+ORGANELLES_FASTA = "organelles.fna"
+ALIGNMENT_FASTA = "alignment.fna"
+COMPARTMENTS = ("chloroplast", "mitochondrion")
+_IUPAC = set("ACGTURYSWKMBDHVN")
 GENE_INFO_COLUMNS = ["gene_id", "symbol", "description", "biotype", "chrom", "start", "end", "strand"]
 
 
@@ -103,6 +127,11 @@ class ReferenceError(RuntimeError):
 
 def load_assemblies(repo: Path) -> list[dict]:
     return yaml.safe_load((Path(repo) / ASSEMBLIES).read_text())["assemblies"]
+
+
+def load_organelles(repo: Path) -> list[dict]:
+    """The `organelles:` list of the registry: accession, compartment, length, and whether it is a decoy."""
+    return yaml.safe_load((Path(repo) / ASSEMBLIES).read_text()).get("organelles") or []
 
 
 def resolve_assembly(repo: Path, value: str | None = None) -> dict:
@@ -226,6 +255,100 @@ def _decompress(src: Path, dest: Path) -> None:
     with gzip.open(src, "rb") as fin, open(tmp, "wb") as fout:
         shutil.copyfileobj(fin, fout, length=1 << 20)
     tmp.replace(dest)
+
+
+# --- organelle decoys -------------------------------------------------------------
+
+def parse_fasta_text(text: str) -> list[tuple[str, str]]:
+    """(header without '>', sequence) per record."""
+    out: list[tuple[str, list[str]]] = []
+    for line in text.splitlines():
+        if line.startswith(">"):
+            out.append((line[1:].strip(), []))
+        elif line.strip():
+            if not out:
+                raise ReferenceError("FASTA text does not start with a '>' header")
+            out[-1][1].append(line.strip())
+    return [(h, "".join(parts)) for h, parts in out]
+
+
+def fetch_organelles(organelles: list[dict], get_text=None) -> list[dict]:
+    """The decoy organelle genomes from NCBI nuccore, each checked against its registered accession and length."""
+    get_text = get_text or _http_get_text
+    out = []
+    for o in organelles:
+        if not o.get("decoy"):
+            continue
+        acc = o["accession"]
+        if o.get("compartment") not in COMPARTMENTS:
+            raise ReferenceError(f"organelle {acc}: compartment must be one of {COMPARTMENTS}")
+        url = NCBI_EFETCH_FASTA + urllib.parse.quote(acc)
+        records = parse_fasta_text(get_text(url))
+        if len(records) != 1 or records[0][0].split()[0] != acc:
+            raise ReferenceError(f"organelle {acc}: NCBI returned {[h.split()[0] for h, _ in records]}, not {acc}")
+        header, seq = records[0]
+        seq = seq.upper()
+        if len(seq) != int(o["length"]):
+            raise ReferenceError(f"organelle {acc}: {len(seq):,} bp, registered as {int(o['length']):,} bp")
+        bad = set(seq) - _IUPAC
+        if bad:
+            raise ReferenceError(f"organelle {acc}: characters {sorted(bad)} are not nucleotide codes")
+        out.append({"accession": acc, "compartment": o["compartment"], "header": header, "seq": seq,
+                    "length": len(seq), "source_url": url})
+    return out
+
+
+def _fasta_lines(name_and_header: str, seq: str, width: int = 60) -> str:
+    return f">{name_and_header}\n" + "".join(seq[i:i + width] + "\n" for i in range(0, len(seq), width))
+
+
+def organelle_scaffold_rows(record: dict, sizes: dict[str, int]) -> list[tuple]:
+    """BED rows for the organelle scaffolds registered for this assembly, checked against the genome.
+
+    Fully organelle scaffolds are named by compartment (``chloroplast``); those
+    only partly organelle-like by compartment plus ``_like``.
+    """
+    rows = []
+    for key, suffix in (("organelle_scaffolds", ""), ("organelle_like_scaffolds", "_like")):
+        for o in record.get(key) or []:
+            name, comp = o["name"], o.get("compartment")
+            if comp not in COMPARTMENTS:
+                raise ReferenceError(f"{record['assembly_id']} {key} {name}: compartment must be one of {COMPARTMENTS}")
+            if name not in sizes:
+                raise ReferenceError(f"{record['assembly_id']} {key}: {name} is not a sequence in {GENOME_FASTA}")
+            if sizes[name] != int(o["length"]):
+                raise ReferenceError(f"{record['assembly_id']} {key}: {name} is {sizes[name]:,} bp in {GENOME_FASTA}, "
+                                     f"registered as {int(o['length']):,} bp")
+            rows.append((name, 0, sizes[name], comp + suffix, ".", "+"))
+    return rows
+
+
+def write_decoys(dest: Path, genome_names: set[str], decoys: list[dict]) -> list[dict]:
+    """organelles.fna and alignment.fna (genome then organelles); their provenance entries."""
+    clash = sorted(genome_names & {d["accession"] for d in decoys})
+    if clash:
+        raise ReferenceError(f"organelle sequence names {clash} are already sequence names in {GENOME_FASTA}")
+    org = dest / ORGANELLES_FASTA
+    org.write_text("".join(_fasta_lines(d["header"], d["seq"]) for d in decoys))
+
+    aln = dest / ALIGNMENT_FASTA
+    part = aln.with_name(aln.name + ".part")
+    with open(part, "wb") as out:
+        with open(dest / GENOME_FASTA, "rb") as fh:
+            shutil.copyfileobj(fh, out, length=1 << 20)
+            fh.seek(0, os.SEEK_END)
+            if fh.tell():
+                fh.seek(-1, os.SEEK_END)
+                if fh.read(1) != b"\n":
+                    out.write(b"\n")
+        with open(org, "rb") as fh:
+            shutil.copyfileobj(fh, out)
+    part.replace(aln)
+    return [
+        {"file": ORGANELLES_FASTA, "sha256": sha256_file(org),
+         "derived_from": [f"{d['accession']} ({d['source_url']})" for d in decoys]},
+        {"file": ALIGNMENT_FASTA, "sha256": sha256_file(aln), "derived_from": [GENOME_FASTA, ORGANELLES_FASTA]},
+    ]
 
 
 # --- derived files -------------------------------------------------------------
@@ -624,6 +747,24 @@ def fetch_bundle(repo: Path, assembly: str | None = None, *, dest: Path | None =
         if annotation_format == "gtf":
             header = gtf_header(dest / annotation)
 
+    decoys = []
+    if record.get("organelle_decoys"):
+        decoys = fetch_organelles(load_organelles(repo), get_text)
+        if not decoys:
+            raise ReferenceError(f"{record['assembly_id']} asks for organelle decoys, but no organelle in "
+                                 f"{ASSEMBLIES} is marked `decoy: true`")
+        log(f"derive   {ORGANELLES_FASTA} and {ALIGNMENT_FASTA} (+ {', '.join(d['accession'] for d in decoys)})")
+        files.extend(write_decoys(dest, {c for c, _ in sizes}, decoys))
+    organelle_rows = organelle_scaffold_rows(record, dict(sizes))
+    organelle_rows += [(d["accession"], 0, d["length"], d["compartment"], ".", "+") for d in decoys]
+    if organelle_rows:
+        log("derive   features/organelles.bed")
+        (dest / "features").mkdir(exist_ok=True)
+        bed = dest / "features" / "organelles.bed"
+        write_bed(organelle_rows, bed)
+        files.append({"file": "features/organelles.bed", "sha256": sha256_file(bed),
+                      "derived_from": [str(ASSEMBLIES)] + ([ORGANELLES_FASTA] if decoys else [])})
+
     ncbi_refseq = source == "ncbi" and annotated(record)
     provenance = {
         "bundle": dest.name,
@@ -651,9 +792,13 @@ def fetch_bundle(repo: Path, assembly: str | None = None, *, dest: Path | None =
         "genome_length": sum(n for _, n in sizes),
         "feature_counts": feature_counts,
         "feature_rules": FEATURE_RULES[annotation_format] if annotation_format else {},
+        "alignment_fasta": ALIGNMENT_FASTA if decoys else GENOME_FASTA,
+        "organelle_decoys": [{k: d[k] for k in ("accession", "compartment", "length", "header", "source_url")}
+                             for d in decoys],
+        "organelle_sequences": [{"name": r[0], "length": r[2], "compartment": r[3]} for r in organelle_rows],
         "files": files,
-        "not_included": "faidx, bwa-mem2 index, mappability, BUSCO single-copy genes, window tracks and "
-                        "organelle decoys (built by the reference workflow).",
+        "not_included": "faidx, bwa-mem2 index, mappability, BUSCO single-copy genes and window tracks "
+                        "(built on alignment_fasta by workflows/reference).",
     }
     (dest / PROVENANCE_NAME).write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
     return provenance

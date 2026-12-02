@@ -1,0 +1,198 @@
+# Reference and alignment workflows
+
+Two Nextflow workflows take the mirrored reads to CRAM files and depth tracks
+(PLAN.md 3.3–3.4). They are herring's (VENDORED_FROM_HERRING.md), with the
+same profiles and conventions: `desktop`, `raven` and `klone`, containers for
+every tool, and no machine path in any config (each machine sets `ZOSTERA_*`
+variables instead; see `config/base.config`).
+
+| Step | Command | Writes |
+|---|---|---|
+| 1. Fetch the reference | `zostera fetch-reference` | `<bundle>/genomic.fna`, `genomic.gff3`, `chrom.sizes`, `features/genes.bed`, `exons.bed`, `organelles.bed`, `gene_info.tsv`, `reference_provenance.json` ([reference.md](reference.md)) |
+| 2. Build its index and masks | `nextflow run workflows/reference` | `<bundle>/genomic.fna.fai`, `bwamem2/`, `masks/mappability_k100_e2.bedgraph.gz`, `masks/busco_single_copy.bed`, `windows/windows_500.tsv.gz`, `reference_workflow.json` |
+| 3. Choose runs | `zostera samplesheet --accession <BIOPROJECT>` | `samplesheets/<BIOPROJECT>.tsv` |
+| 4. Align and compute depth | `nextflow run workflows/align` | `$ZOSTERA_RESULTS/alignments/`, `depth/`, `runs/` |
+| 5. Upload | `rsync` to gannet | `reference/`, `alignments/`, `depth/` on gannet |
+
+`<bundle>` is `$ZOSTERA_REFERENCE/Zmarina_668_v3.1`. Herring's copy number
+step comes later; it needs the BUSCO baseline and a few aligned plants first.
+
+## Organelles
+
+A leaf library holds many chloroplast and mitochondrial reads. They must land
+on organelle sequence, or they pile onto nuclear copies of organelle DNA and
+look like duplications (PLAN.md 3.3).
+
+v3.1 already contains its organelle genomes. Aligning the NCBI chloroplast
+(NC_036014.1) and both mitochondrion versions (NC_035345.1; OR336317.1 and
+OR336318.1) to it with minimap2 found each covered over more than 99.9% of its
+length, and only by unanchored scaffolds: `scaffold_70` is the chloroplast,
+and `scaffold_52`, `_360`, `_372`, `_838` and `_1407` are mitochondrion.
+Three more are partly organelle (`scaffold_935`, `_848`, `_1469`), probably
+nuclear insertions or chimeras. No match of 1 kb or more fell on a chromosome.
+
+So nothing is added to v3.1: appending the NCBI genomes would give every
+organelle read two equally good places and MAPQ 0. Instead
+`features/organelles.bed` names these nine scaffolds, from
+`organelle_scaffolds` in `data/reference/genome_assemblies.yaml`, and each
+sample's `idxstats` gives the organelle share of its reads. Nuclear depth is
+taken from the chromosomes and the other scaffolds.
+
+For an assembly without its organelles, `organelle_decoys: true` in the
+registry makes `fetch-reference` append the NCBI genomes as
+`alignment.fna`; `reference_provenance.json` then names that as
+`alignment_fasta`, and both workflows use it.
+
+## What each step does
+
+**workflows/reference** builds into the bundle, on the FASTA its
+provenance names as `alignment_fasta`. Each step is stored, so a re-run only
+builds what is missing.
+
+- `samtools faidx`.
+- bwa-mem2 index. `genome.sha256` records which FASTA it was built from, and the align workflow refuses an index that doesn't match.
+- genmap mappability, with k = 100 and up to 2 mismatches.
+- One row per 500 bp window: GC fraction (of A/C/G/T bases), N fraction and mean mappability. These are the GC covariate and the mappability mask.
+- BUSCO `liliopsida_odb10` (monocots) in genome mode. Its complete single-copy genes are the copy-number-2 baseline for normalisation.
+
+**samplesheet** takes plants and runs from `metadata/samples.tsv`: only runs
+marked `include`, under the table's `sample_id`. It reads ENA's run report for
+each run's files, and keeps a run only when every file is in the gannet ledger
+with ENA's current MD5. The sheet records the ledger's MD5 of the gannet copy.
+`--dataset jgi_range_wide` builds one sheet across all 201 BioProjects of the
+JGI panel; `--limit` takes the first plants only.
+
+**workflows/align**, per run, then per plant:
+
+1. **fastp** checks each FASTQ against the ledger MD5 (a bad transfer fails here), trims adapters, and splits the reads into chunks of `chunk_reads` (20 M reads or pairs), so every task fits klone's 4.5 h checkpoint window. The thread count is set per run from the sheet's `read_count`.
+2. **bwa-mem2 mem** aligns each chunk, with one read group per run, then `samtools fixmate -m` and sort.
+3. **samtools merge** combines all chunks of all runs of a plant, then **markdup** marks duplicates without removing them, and the result is written as CRAM against the bundle's FASTA.
+4. **samtools stats**, **flagstat** and **idxstats**: mapping rate, insert size, duplication, a GC-depth table, and reads per sequence (so the organelle share).
+5. **mosdepth** at MAPQ ≥ 0 and MAPQ ≥ 20, in 500 bp windows (the reference table's windows) and per gene. It excludes duplicate, secondary, QC-fail and unmapped reads, and counts overlapping mates once.
+6. **run_manifest.json** records tool versions, parameters, the commit and a copy of the sample sheet.
+
+Outputs follow gannet's layout (`data/data_host.yaml`), so step 5 is a straight copy:
+
+```
+alignments/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.cram(.crai)
+alignments/<BIOPROJECT>/<sample>/qc/  <run>.fastp.json, <sample>.<ASSEMBLY>.markdup.txt, .stats.txt, .flagstat.txt, .idxstats.txt
+depth/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.w500.q{0,20}.regions.bed.gz, .genes.q{0,20}.regions.bed.gz
+runs/<run name>/run_manifest.json, samplesheet.tsv
+```
+
+FASTQ is read from `ZOSTERA_FASTQ_SOURCE`. By default that is gannet over HTTPS
+(`https://gannet.fish.washington.edu/v1_web/project-zostera-copy/raw`), and
+Nextflow stages each file into the work directory. Set it to a local directory
+if the reads are already on the machine.
+
+Not done here yet: downsampling plants above 60x to 40x for the population
+analyses (PLAN.md 3.3). The full-depth CRAM is what this writes.
+
+## On raven: the one-plant pilot
+
+The pilot is JS201 (PRJNA463024, Japan: Hiroshima), the plant the mirror test
+put on gannet: two runs, 30 M pairs, 35x nominal (bases over genome size).
+
+Once, in the repo checkout (the same `.venv` as the mirror):
+
+```bash
+cd ~/project-zostera-copy && git pull && .venv/bin/pip install -e .
+```
+
+```bash
+nextflow -version
+```
+
+Nextflow must be 24.10 or later. Containers run with the system Singularity
+(`/usr/bin/singularity`), as in herring.
+
+Pull the container images before the first run, and again after any change to
+a `container` line. The script pulls one image at a time, which avoids the
+blob-cache collision that broke herring's first reference run:
+
+```bash
+bin/pull-images.sh
+```
+
+In every shell that runs these steps (tmux included), put kept data on the
+bulk disk:
+
+```bash
+export ZOSTERA_REFERENCE=/home/shared/8TB_HDD_03/$USER/zostera/reference ZOSTERA_RESULTS=/home/shared/8TB_HDD_03/$USER/zostera/results
+```
+
+### 1–2. Reference (a few hours, mostly BUSCO)
+
+```bash
+.venv/bin/zostera fetch-reference
+```
+
+Then in tmux:
+
+```bash
+nextflow run workflows/reference -profile raven
+```
+
+### 3–4. Align the pilot plant
+
+```bash
+.venv/bin/zostera samplesheet --accession PRJNA463024
+```
+
+```bash
+nextflow run workflows/align -profile raven --samplesheet samplesheets/PRJNA463024.tsv
+```
+
+Add `-resume` after any interruption.
+
+### 5. Upload
+
+The `.gz` originals stay in the bundle so `--check` and re-runs work:
+
+```bash
+rsync -av $ZOSTERA_REFERENCE/ sr320@gannet.fish.washington.edu:/volume1/v1_web/project-zostera-copy/reference/
+```
+
+```bash
+rsync -av $ZOSTERA_RESULTS/alignments $ZOSTERA_RESULTS/depth $ZOSTERA_RESULTS/runs sr320@gannet.fish.washington.edu:/volume1/v1_web/project-zostera-copy/
+```
+
+Once that has finished cleanly, remove the batch's work directory
+(`/home/shared/16TB_HDD_01/$USER/zostera/work`).
+
+### Disk and CPU
+
+- **Work directory** is on `/home/shared/16TB_HDD_01`, which the nightly
+  mirrors also use for scratch (2.1 TB free on 2026-12-01). A batch needs
+  roughly 2.5 times its FASTQ size there; the pilot needs about 15 GB. Check
+  `df -h /home/shared/16TB_HDD_01` before a large batch, and avoid running a
+  large batch on a night the mirror converts a very large run.
+- **CPU**: at most two alignment tasks at once, 13 CPUs each, out of the 32
+  the profile allows. Lower `ZOSTERA_MAX_CPUS` if raven is busy.
+
+## On klone
+
+The same commands with `-profile klone`, after `bin/pull-images.sh klone`:
+tasks go to `ckpt-all` with account `srlab`, are capped at 4.5 h and retried
+six times; work and caches are on `/gscratch/srlab`; fastp, bwa-mem2 and
+markdup use the node's `/scr`. The Hyak rolling window (PLAN.md section 4)
+is not built yet: it is sized from the raven pilot's cost per plant.
+
+## Testing
+
+```bash
+python tests/fixtures/make_workflow_fixtures.py
+```
+
+This writes a tiny simulated genome (two 30 kb chromosomes and a 5 kb
+"chloroplast" scaffold) and four runs under `results/test/`. One plant carries
+an extra copy of a 4 kb segment and should show about 1.5× depth there; every
+library has about a quarter of its reads on the chloroplast scaffold.
+
+```bash
+nextflow run workflows/reference -profile test -stub && nextflow run workflows/align -profile test -stub
+```
+
+The stub runs check the DAG; CI runs them on every push
+(`.github/workflows/nextflow.yml`). With Docker, `-profile test,docker` runs
+every real tool except BUSCO. Run the reference workflow before align.

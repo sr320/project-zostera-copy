@@ -5,15 +5,15 @@ phases:
   - id: "0"
     title: Inventory
     status: in_progress
-    note: ENA run inventory taken 2026-12-01. Reference and California assemblies located 2026-12-01 (data/reference/genome_assemblies.yaml); v3.1 and Zmar913-Mar3 bundles fetched and verified locally, not yet on gannet. Data use terms in docs/data_use.md. Curated metadata/samples.tsv and literature review still to do.
+    note: ENA run inventory taken 2026-12-01. Reference and California assemblies located 2026-12-01 (data/reference/genome_assemblies.yaml); v3.1 and Zmar913-Mar3 bundles fetched and verified locally, not yet on gannet. Data use terms in docs/data_use.md. metadata/samples.tsv built 2026-12-01 (615 plants; open questions in docs/samples.md). Literature review still to do.
   - id: 0b
     title: Mirror to gannet
-    status: not_started
-    note: Mirror tool vendored from herring and project list written 2026-12-01 (729 runs, 5.68 TB). Gannet directory not created; nothing mirrored.
+    status: in_progress
+    note: Nightly from cron on raven since 2026-12-01 (--jobs 2, 500 GB a night); the test plant PRJNA463024 mirrored and verified first. 728 runs, 5.68 TB in all.
   - id: "1"
     title: Pilot
-    status: not_started
-    note: Reference bundle with organelle decoys; ~40 samples on raven; one small study through the Hyak rolling window.
+    status: in_progress
+    note: Reference and align workflows vendored from herring 2026-12-01 and run on simulated reads; v3.1's organelle scaffolds marked. Next, one plant (JS201) on raven, then ~40 plants spanning every study, then one small study through the Hyak rolling window.
   - id: "2"
     title: Validation
     status: not_started

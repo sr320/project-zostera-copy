@@ -327,3 +327,86 @@ def samples_cmd(fetch, check_only):
                f"{len({r['bioproject'] for r in rows})} BioProjects (BioSample records: {attrs.name})\n")
     click.echo(_table(summarize(rows), ["dataset", "role", "samples", "runs", "sites", "expected_genets",
                                         "with_coords", "depth_x"]))
+
+
+@main.command("samplesheet")
+@click.option("--accession", "accessions", multiple=True, help="BioProject (repeatable).")
+@click.option("--dataset", default=None,
+              help="Every BioProject of this dataset in metadata/samples.tsv (e.g. jgi_range_wide).")
+@click.option("--out", default=None, type=click.Path(dir_okay=False),
+              help="Default: samplesheets/<ACCESSION or DATASET>.tsv.")
+@click.option("--run", "runs", multiple=True, help="Only this run (repeatable).")
+@click.option("--limit", default=None, type=int, help="At most this many plants (first by sample_id).")
+@click.option("--ledger", default=None, type=click.Path(exists=True, dir_okay=False),
+              help="Read this mirror_manifest.tsv instead of gannet's (one --accession only).")
+@click.option("--jobs", default=8, show_default=True, help="ENA and gannet requests at once.")
+def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs):
+    """Write the workflows/align sample sheet for the runs already on gannet.
+
+    Plants and runs come from metadata/samples.tsv (only runs marked include),
+    files from ENA's run report, and a run is kept only when all its files are
+    in the gannet ledger with ENA's current MD5.
+    """
+    import urllib.error
+    from concurrent.futures import ThreadPoolExecutor
+
+    from zostera import samplesheet
+    from zostera.ena import ENAError
+    from zostera.mirror import LEDGER_NAME, MirrorError, load_data_host, read_ledger_text
+    from zostera.net import get_text
+
+    if bool(accessions) == bool(dataset):
+        raise click.UsageError("Give --accession (repeatable) or --dataset, not both.")
+    if ledger and (dataset or len(accessions) != 1):
+        raise click.UsageError("--ledger goes with a single --accession.")
+    repo = _repo()
+    try:
+        accs = samplesheet.accessions_for(repo, accessions=list(accessions), dataset=dataset)
+    except samplesheet.SampleSheetError as exc:
+        raise click.ClickException(str(exc)) from None
+    base = None if ledger else (load_data_host(repo).get("url_base") or "").rstrip("/")
+    if not ledger and not base:
+        raise click.ClickException("data/data_host.yaml has no url_base; pass --ledger.")
+
+    def one(acc):
+        if ledger:
+            text = Path(ledger).read_text()
+        else:
+            try:
+                text = get_text(f"{base}/raw/{acc}/{LEDGER_NAME}")
+            except urllib.error.HTTPError as exc:
+                if exc.code != 404:
+                    raise click.ClickException(f"{acc}: could not read the gannet ledger: {exc}") from None
+                text = ""
+            except (urllib.error.URLError, OSError) as exc:
+                raise click.ClickException(f"gannet unreachable: {exc}") from None
+        if not text.strip():
+            return acc, [], ["nothing on gannet yet"]
+        try:
+            return (acc, *samplesheet.build(repo, acc, read_ledger_text(text), runs=list(runs) or None))
+        except (ENAError, MirrorError, urllib.error.URLError, OSError) as exc:
+            raise click.ClickException(f"{acc}: could not read ENA's run report: {exc}") from None
+        except samplesheet.SampleSheetError as exc:
+            raise click.ClickException(str(exc)) from None
+
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        results = list(pool.map(one, accs))
+    rows, waiting = [], []
+    for acc, acc_rows, notes in results:
+        rows += acc_rows
+        if not acc_rows:
+            waiting.append(acc)
+            continue
+        for n in notes:
+            click.echo(click.style(f"note: {acc}: {n}", fg="yellow"), err=True)
+    if waiting and len(accs) > 1:
+        click.echo(click.style(f"note: {len(waiting)} of {len(accs)} BioProject(s) have no run on gannet yet",
+                               fg="yellow"), err=True)
+    rows = samplesheet.limit_samples(rows, limit)
+    if not rows:
+        raise click.ClickException(f"no run of {', '.join(accs[:3])}{'...' if len(accs) > 3 else ''} "
+                                   "is fully on gannet yet")
+    name = dataset or (accs[0] if len(accs) == 1 else "samplesheet")
+    path = samplesheet.write(rows, Path(out) if out else repo / "samplesheets" / f"{name}.tsv")
+    click.echo(f"Wrote {path}: {len(rows)} run(s), {len({r['sample_id'] for r in rows})} plant(s), "
+               f"{len({r['bioproject'] for r in rows})} BioProject(s)")

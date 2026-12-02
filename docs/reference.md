@@ -3,8 +3,8 @@
 `zostera fetch-reference` fetches one assembly registered in
 `data/reference/genome_assemblies.yaml`, checks every file against the MD5 its
 host publishes, and derives the small files alignment and depth need. The
-index, masks and window tracks are built afterwards by a workflow that is not
-vendored yet (PLAN.md phase 1).
+index, masks and window tracks are built afterwards by `workflows/reference`
+([workflows.md](workflows.md)).
 
 A bundle is a directory, `$ZOSTERA_REFERENCE/<NAME>/` (default
 `data/reference/<NAME>/`, not committed): the NCBI accession for an NCBI
@@ -16,6 +16,7 @@ assembly, the `assembly_id` otherwise.
 | `genomic.gff3` | Annotation as published (`genomic.gtf` from RefSeq) |
 | `chrom.sizes` | Sequence name and length |
 | `features/genes.bed`, `features/exons.bed` | BED6 per gene and per exon |
+| `features/organelles.bed` | The organelle sequences, named by compartment ([workflows.md](workflows.md#organelles)) |
 | `gene_info.tsv` | Gene id, symbol, description, position |
 | `reference_provenance.json` | Sources, checksums, derivation rules |
 | `DATA_USE.txt` | The source's terms and the acknowledgment it asks for ([data_use.md](data_use.md)) |
@@ -92,5 +93,7 @@ with a real token.
   Figshare (217.5 Mb in 239 sequences, 20,011 genes, 124,222 exons). So the
   GFF3 reader works on both Phytozome's and Helixer's files.
 - JGI's token-authenticated download has not been tried.
-- Organelle decoys are not added to the bundle here; that belongs to the
-  reference workflow.
+- v3.1 already holds its chloroplast and mitochondrion as scaffolds, so no
+  organelle decoys are added to it; the scaffolds are named in
+  `features/organelles.bed`. Appending decoys (`organelle_decoys: true`) is
+  tested on fixtures only; no registered assembly uses it.

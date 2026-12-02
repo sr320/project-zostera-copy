@@ -1,0 +1,118 @@
+"""Write the sample sheet workflows/align reads: one row per mirrored run.
+
+Runs and plants come from metadata/samples.tsv (docs/samples.md): only runs
+marked `include`, under the plant's curated sample_id. The FASTQ files of each
+run come from ENA's read-run report, and a run is kept only when every one of
+its files is in the BioProject's gannet ledger with ENA's current MD5. The
+ledger's own MD5 of the gannet copy goes in the sheet, and the workflow checks
+each file against it before trimming, so a truncated transfer from gannet
+cannot reach the aligner.
+
+Runs of one plant share a sample_id; the workflow aligns them separately (one
+read group each) and merges them before duplicate marking.
+
+Adapted from project-herring-copy's src/herring/samplesheet.py
+(VENDORED_FROM_HERRING.md): there, plants were named from ENA's sample alias;
+here they come from metadata/samples.tsv, and one sheet can span BioProjects
+(the JGI panel is 201 of them).
+"""
+from __future__ import annotations
+
+import csv
+from collections.abc import Callable
+from pathlib import Path
+
+from zostera.mirror import SAMPLE_SHEET, ena_md5, wanted_files
+
+COLUMNS = ["sample_id", "sample_accession", "bioproject", "run_accession", "layout",
+           "fastq_1", "fastq_2", "md5_1", "md5_2", "read_count"]
+
+
+class SampleSheetError(RuntimeError):
+    """The sample table does not list what is asked for."""
+
+
+def sample_table(repo: Path) -> list[dict]:
+    path = Path(repo) / SAMPLE_SHEET
+    if not path.exists():
+        raise SampleSheetError(f"{SAMPLE_SHEET} is missing; build it with `zostera samples`")
+    with path.open(newline="") as fh:
+        return list(csv.DictReader(fh, delimiter="\t"))
+
+
+def accessions_for(repo: Path, *, accessions: list[str] | None = None, dataset: str | None = None) -> list[str]:
+    """BioProjects named directly, or every BioProject of a dataset, in table order."""
+    table = sample_table(repo)
+    known = list(dict.fromkeys(r["bioproject"] for r in table))
+    if dataset:
+        out = list(dict.fromkeys(r["bioproject"] for r in table if r["dataset"] == dataset))
+        if not out:
+            datasets = sorted({r["dataset"] for r in table})
+            raise SampleSheetError(f"no dataset {dataset!r} in {SAMPLE_SHEET}; datasets: {', '.join(datasets)}")
+        return out
+    missing = [a for a in accessions or [] if a not in known]
+    if missing:
+        raise SampleSheetError(f"{missing} not in {SAMPLE_SHEET}")
+    return list(accessions or [])
+
+
+def build(repo: Path, accession: str, ledger: dict[str, dict], *,
+          runs: list[str] | None = None, fetch_runs: Callable[[str], list[dict]] | None = None
+          ) -> tuple[list[dict], list[str]]:
+    """Sample sheet rows for one BioProject, and notes on runs left out."""
+    table = {r["run_accession"]: r for r in sample_table(repo) if r["bioproject"] == accession}
+    if not table:
+        raise SampleSheetError(f"{accession} has no rows in {SAMPLE_SHEET}")
+    files, notes = wanted_files(repo, accession, fetch_runs=fetch_runs)
+    by_run: dict[str, list[dict]] = {}
+    for f in files:
+        by_run.setdefault(f["run_accession"], []).append(f)
+
+    if runs:
+        missing = sorted(set(runs) - set(by_run))
+        if missing:
+            notes.append(f"asked for but not included in {SAMPLE_SHEET}: {missing[:5]}")
+        by_run = {k: v for k, v in by_run.items() if k in set(runs)}
+
+    rows, not_mirrored, odd = [], [], []
+    for run in sorted(by_run):
+        fs = sorted(by_run[run], key=lambda f: int(f["mate"]))
+        done = [ledger.get(f["file"]) for f in fs]
+        if not all(d and ena_md5(d) == f["md5"] for d, f in zip(done, fs, strict=True)):
+            not_mirrored.append(run)
+            continue
+        if len(fs) not in (1, 2):
+            odd.append(run)
+            continue
+        t = table[run]
+        rows.append({
+            "sample_id": t["sample_id"], "sample_accession": t["sample_accession"], "bioproject": accession,
+            "run_accession": run, "layout": "PAIRED" if len(fs) == 2 else "SINGLE",
+            "fastq_1": fs[0]["file"], "fastq_2": fs[1]["file"] if len(fs) == 2 else "",
+            "md5_1": done[0]["md5"], "md5_2": done[1]["md5"] if len(fs) == 2 else "",
+            "read_count": fs[0].get("read_count", ""),
+        })
+    if not_mirrored:
+        notes.append(f"{len(not_mirrored)} run(s) not (fully) on gannet yet: {not_mirrored[:5]}")
+    if odd:
+        notes.append(f"{len(odd)} run(s) with more than two FASTQ files left out: {odd[:5]}")
+    return rows, notes
+
+
+def limit_samples(rows: list[dict], limit: int | None) -> list[dict]:
+    """At most `limit` plants (first by sample_id), with all their runs; rows sorted."""
+    rows = sorted(rows, key=lambda r: (r["sample_id"], r["run_accession"]))
+    if limit is None:
+        return rows
+    keep = set(sorted({r["sample_id"] for r in rows})[:limit])
+    return [r for r in rows if r["sample_id"] in keep]
+
+
+def write(rows: list[dict], path: Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=COLUMNS, delimiter="\t", lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    return path
