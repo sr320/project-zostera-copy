@@ -71,13 +71,14 @@ JGI panel; `--limit` takes the first plants only.
 3. **samtools merge** combines all chunks of all runs of a plant, then **markdup** marks duplicates without removing them, and the result is written as CRAM against the bundle's FASTA.
 4. **samtools stats**, **flagstat** and **idxstats**: mapping rate, insert size, duplication, a GC-depth table, and reads per sequence (so the organelle share).
 5. **mosdepth** at MAPQ ≥ 0 and MAPQ ≥ 20, in 500 bp windows (the reference table's windows) and per gene. It excludes duplicate, secondary, QC-fail and unmapped reads, and counts overlapping mates once.
-6. **run_manifest.json** records tool versions, parameters, the commit and a copy of the sample sheet.
+6. **Downsampling** (below): the plant's nuclear depth from its MAPQ 0 windows, then a `ds<X>` copy of the CRAM at each depth it qualifies for.
+7. **run_manifest.json** records tool versions, parameters, the commit and a copy of the sample sheet.
 
 Outputs follow gannet's layout (`data/data_host.yaml`), so step 5 is a straight copy:
 
 ```
-alignments/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.cram(.crai)
-alignments/<BIOPROJECT>/<sample>/qc/  <run>.fastp.json, <sample>.<ASSEMBLY>.markdup.txt, .stats.txt, .flagstat.txt, .idxstats.txt
+alignments/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.cram(.crai), <sample>.<ASSEMBLY>.ds<X>.cram(.crai)
+alignments/<BIOPROJECT>/<sample>/qc/  <run>.fastp.json, <sample>.<ASSEMBLY>.markdup.txt, .stats.txt, .flagstat.txt, .idxstats.txt, .ds<X>.json
 depth/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.w500.q{0,20}.regions.bed.gz, .genes.q{0,20}.regions.bed.gz
 runs/<run name>/run_manifest.json, samplesheet.tsv
 ```
@@ -87,8 +88,40 @@ FASTQ is read from `ZOSTERA_FASTQ_SOURCE`. By default that is gannet over HTTPS
 Nextflow stages each file into the work directory. Set it to a local directory
 if the reads are already on the machine.
 
-Not done here yet: downsampling plants above 60x to 40x for the population
-analyses (PLAN.md 3.3). The full-depth CRAM is what this writes.
+## Downsampling
+
+Depth differs tenfold between studies (the California truth set is at
+178–230x, the JGI panel near 30x). So that depth does not track study,
+plants above 60x also get a 40x copy for the population analyses (PLAN.md
+3.3). The full-depth CRAM is always kept: copy number (`zostera copynumber`,
+which normalises depth anyway) and the somatic question use it.
+
+The decision is on **measured** nuclear depth, not the nominal depth in
+`metadata/samples.tsv`: a leaf library loses a quarter or more of its reads to
+the chloroplast, plus unmapped reads and duplicates. `NUCLEAR_DEPTH` takes the
+median of the MAPQ 0 window track over full-length windows off the organelle
+scaffolds, duplicates excluded: the same number `zostera qc` reports as
+`nuclear_depth_q0`. `DOWNSAMPLE` then keeps each read pair with probability
+target / depth (`samtools view --subsample`, fixed seed 42), so mates stay
+together and duplicate flags are kept, and writes
+`<sample>.<ASSEMBLY>.ds40.cram` with a `qc/<sample>.<ASSEMBLY>.ds40.json`
+recording the depth, fraction, seed and reads in and out.
+
+| Parameter | Default | |
+|---|---|---|
+| `downsample_above` | 60 | Plants above this get the population copy |
+| `downsample_to` | 40 | Its depth; 0 turns it off |
+| `downsample_ladder` | none | Further depths for validation, each made for every plant deeper than it |
+| `downsample_seed` | 42 | |
+
+For the truth set (PLAN.md 3.6), add `--downsample_ladder 30,15,8`: a
+200x plant then gets 40x, 30x, 15x and 8x copies. A plant at or below 60x gets
+no copy, and its full CRAM is its population CRAM; the `downsampled_to`
+column of `zostera qc` says which copies each plant has.
+
+On the simulated plants (test profile: above 20x to 15x, ladder 10), the
+copies came out at 14.8x, 9.9x and 10.0x median nuclear depth, with no mate
+left unpaired.
 
 ## On raven: the one-plant pilot
 

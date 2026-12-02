@@ -59,7 +59,7 @@ COLUMNS = (["sample_id", "bioproject", "assembly", "runs"] + METADATA
               "mq0_pct", "error_rate", "insert_size_mean", "insert_size_sd", "duplication_pct",
               "estimated_library_size", "chloroplast_pct", "mitochondrion_pct", "organelle_pct",
               "organelle_like_pct", "unplaced_pct", "nuclear_depth_q0", "nuclear_depth_q20",
-              "q20_over_q0", "evenness_q20", "chloroplast_over_nuclear", "flags"])
+              "q20_over_q0", "evenness_q20", "chloroplast_over_nuclear", "downsampled_to", "flags"])
 
 
 class AlignQCError(RuntimeError):
@@ -236,6 +236,17 @@ def summarise_sample(results: Path, bioproject: str, sample: str, asm: str, orga
     }
 
 
+def downsampled_to(results: Path, bioproject: str, sample: str, asm: str) -> str:
+    """Depths the align workflow downsampled this plant to ("40,30,15"), from its ds<X>.json files."""
+    qc = sample_paths(results, bioproject, sample, asm)["qc_dir"]
+    depths = []
+    for f in qc.glob(f"{sample}.{asm}.ds*.json"):
+        x = f.name[len(f"{sample}.{asm}.ds"):-len(".json")]
+        if x.isdigit():
+            depths.append(int(x))
+    return ",".join(str(d) for d in sorted(depths, reverse=True))
+
+
 def flags(row: dict) -> list[str]:
     out = []
     for name, (col, op, limit) in FLAGS.items():
@@ -312,6 +323,7 @@ def build(results: Path, repo: Path, asm: str, bundle: Path, *, bioprojects: lis
             notes.append(f"{sample} is not in metadata/samples.tsv")
             m = {}
         row = {**{k: s.get(k) for k in COLUMNS}, **{k: m.get(k, "") for k in METADATA}}
+        row["downsampled_to"] = downsampled_to(results, bp, sample, asm)
         row["flags"] = ";".join(flags(row))
         rows.append(row)
     log(f"{len(rows)} plant(s) summarised")

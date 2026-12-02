@@ -6,6 +6,9 @@ herring's step (VENDORED_FROM_HERRING.md): GC correction and BUSCO
 normalisation. The breakpoint and depth callers (delly, manta, CNVpytor) and
 regenotyping come later.
 
+It reads the depth tracks of the full-depth CRAM; the downsampled copies
+(docs/workflows.md, Downsampling) are for the population analyses.
+
 Run `zostera qc` first ([qc.md](qc.md)): a plant with low depth, high
 duplication or uneven coverage gives copy number that looks like variation.
 

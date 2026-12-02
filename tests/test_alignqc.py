@@ -141,8 +141,17 @@ def test_summary_of_one_plant(world):
     assert p1["evenness_q20"] == pytest.approx(12 / 14, abs=1e-3)
     assert p1["chloroplast_over_nuclear"] == 20.0
     assert p1["site"] == "Hiroshima" and p1["sample_depth_x"] == "35.0"
-    assert p1["flags"] == ""
+    assert p1["flags"] == "" and rows[1]["downsampled_to"] == ""
     assert set(rows[1]["flags"].split(";")) == {"low_depth", "low_mapping", "high_duplication", "high_organelle"}
+
+
+def test_downsampled_copies_are_listed(world):
+    repo, bundle, results = world
+    qc = results / "alignments" / BP / "P1" / "qc"
+    for x in (15, 40, 8):
+        (qc / f"P1.{ASM}.ds{x}.json").write_text("{}")
+    rows, _ = alignqc.build(results, repo, ASM, bundle, log=lambda m: None)
+    assert rows[0]["downsampled_to"] == "40,15,8"
 
 
 def test_cache_is_reused_until_an_input_changes(world):

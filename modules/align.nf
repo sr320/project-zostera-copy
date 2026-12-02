@@ -2,6 +2,8 @@
 //   FASTP (MD5 check against the gannet ledger, trim, split into chunks)
 //   -> BWAMEM2_MEM per chunk -> MERGE_MARKDUP per sample (CRAM)
 //   -> SAMPLE_STATS, MOSDEPTH (all reads and MAPQ >= 20; windows and genes)
+//   -> NUCLEAR_DEPTH -> DOWNSAMPLE (plants above downsample_above to downsample_to,
+//      and to each depth of downsample_ladder below the plant's own)
 //
 // Chunks keep every task inside klone's 4.5 h checkpoint window, so a
 // preemption costs one chunk, not a sample.
@@ -214,5 +216,81 @@ process MOSDEPTH {
     touch ${prefix}.w${params.window_size}.q${mapq}.regions.bed.gz.csi ${prefix}.w${params.window_size}.q${mapq}.mosdepth.summary.txt
     ${genes.name != 'NO_FILE' ? "echo | gzip -c > ${prefix}.genes.q${mapq}.regions.bed.gz; touch ${prefix}.genes.q${mapq}.regions.bed.gz.csi ${prefix}.genes.q${mapq}.mosdepth.summary.txt" : ''}
     printf 'MOSDEPTH:\\n  mosdepth: "stub"\\n' > versions_mosdepth.yml
+    """
+}
+
+// Median nuclear depth of one plant: mosdepth's MAPQ >= 0 means over
+// full-length windows, leaving out the organelle sequences named in
+// features/organelles.bed (scaffolds marked `_like` are only partly organelle
+// and stay in). Duplicates are already excluded by mosdepth. This is the same
+// number `zostera qc` reports as nuclear_depth_q0.
+process NUCLEAR_DEPTH {
+    tag "${meta.sample_id}"
+    label 'process_single'
+    container 'quay.io/biocontainers/samtools:1.23.1--ha83d96e_0'
+
+    input:
+    tuple val(meta), path(regions)
+    path organelles
+
+    output:
+    tuple val(meta), path("nuclear_depth.txt"), emit: depth
+
+    script:
+    def org = organelles.name == 'NO_FILE' ? '/dev/null' : organelles
+    """
+    zcat ${regions} \\
+        | awk -F '\\t' -v W=${params.window_size} 'NR == FNR { if (\$4 !~ /_like\$/) org[\$1] = 1; next }
+                                                  !(\$1 in org) && \$3 - \$2 == W { print \$4 }' ${org} - \\
+        | sort -g \\
+        | awk '{ v[NR] = \$1 } END { if (NR == 0) exit 1; print (NR % 2 ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2) }' \\
+        > nuclear_depth.txt
+    """
+
+    stub:
+    """
+    echo 100 > nuclear_depth.txt
+    """
+}
+
+// One downsampled copy of a plant's CRAM (PLAN.md 3.3, 3.6): templates are
+// kept with probability target / nuclear depth, so both mates and any
+// supplementary alignments go together, and duplicate flags are kept as they
+// were. The seed is fixed, so a re-run gives the same reads.
+process DOWNSAMPLE {
+    tag "${meta.sample_id} ${target}x"
+    label 'process_medium'
+    container 'quay.io/biocontainers/samtools:1.23.1--ha83d96e_0'
+    publishDir path: { "${params.outdir}/alignments/${meta.bioproject}/${meta.sample_id}" }, mode: params.publish_mode, pattern: "*.cram*"
+    publishDir path: { "${params.outdir}/alignments/${meta.bioproject}/${meta.sample_id}/qc" }, mode: params.publish_mode, pattern: "*.json"
+
+    input:
+    tuple val(meta), path(cram), path(crai), val(target)
+    path fasta
+    path fai
+
+    output:
+    tuple val(meta), val(target), path("${meta.sample_id}.${params.genome_assembly}.ds${target}.cram"), path("${meta.sample_id}.${params.genome_assembly}.ds${target}.cram.crai"), emit: cram
+    path "${meta.sample_id}.${params.genome_assembly}.ds${target}.json", emit: json
+
+    script:
+    def prefix = "${meta.sample_id}.${params.genome_assembly}.ds${target}"
+    def fraction = String.format(Locale.ROOT, '%.6f', (target as double) / (meta.nuclear_depth as double))
+    """
+    samtools view -@ ${task.cpus} --subsample ${fraction} --subsample-seed ${params.downsample_seed} \\
+        -C --output-fmt-option version=3.0 -T ${fasta} -o ${prefix}.cram ${cram}
+    samtools index -@ ${task.cpus} ${prefix}.cram
+    reads_in=\$(samtools idxstats ${cram} | awk '{ n += \$3 + \$4 } END { print n + 0 }')
+    reads_out=\$(samtools idxstats ${prefix}.cram | awk '{ n += \$3 + \$4 } END { print n + 0 }')
+    printf '{\\n "sample": "%s",\\n "assembly": "%s",\\n "source_cram": "%s",\\n "nuclear_depth": %s,\\n "target_depth": %s,\\n "fraction": %s,\\n "seed": %s,\\n "reads_in": %s,\\n "reads_out": %s,\\n "samtools": "%s"\\n}\\n' \\
+        '${meta.sample_id}' '${params.genome_assembly}' '${cram.name}' ${meta.nuclear_depth} ${target} ${fraction} \\
+        ${params.downsample_seed} "\$reads_in" "\$reads_out" "\$(samtools --version | head -1 | cut -d' ' -f2)" > ${prefix}.json
+    """
+
+    stub:
+    def prefix = "${meta.sample_id}.${params.genome_assembly}.ds${target}"
+    """
+    touch ${prefix}.cram ${prefix}.cram.crai
+    echo '{"stub": true}' > ${prefix}.json
     """
 }

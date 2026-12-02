@@ -32,6 +32,7 @@ of plants is quick. It needs no container.
 | `q20_over_q0` | | How much depth MAPQ 20 removes |
 | `evenness_q20` | | Share of nuclear windows within 0.5–1.5 times the median |
 | `chloroplast_over_nuclear` | | Chloroplast depth over nuclear depth, about the chloroplast genomes per nuclear genome copy |
+| `downsampled_to` | `qc/<sample>.<ASM>.ds<X>.json` | Depths the align workflow made downsampled copies at, deepest first ([workflows.md](workflows.md#downsampling)); empty for a plant kept at full depth only |
 | `dataset` … `sample_depth_x` | `metadata/samples.tsv` | Plant metadata; `sample_depth_x` is the nominal depth (bases over genome size), to compare with the measured `nuclear_depth_q20` |
 | `flags` | | See below |
 
