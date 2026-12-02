@@ -8,16 +8,23 @@ Reads what workflows/align leaves for each plant:
 - ``.../qc/<sample>.<ASM>.markdup.txt``: duplication, estimated library size
 - ``.../qc/<sample>.<ASM>.idxstats.txt``: reads per sequence, so the organelle share
 - ``depth/<BP>/<sample>/<sample>.<ASM>.w500.q{0,20}.regions.bed.gz``: nuclear depth
+- ``<bundle>/windows/windows_500.tsv.gz``: which windows are callable
 
 Organelle sequences are the reference bundle's ``features/organelles.bed``
 (docs/workflows.md, Organelles). Its name column is the compartment
 (``chloroplast``, ``mitochondrion``), or that with ``_like`` for scaffolds that
 are only partly organelle; those are counted apart, and stay nuclear for depth.
 
-Nuclear depth is the median mosdepth mean over full-length 500 bp windows on
-every other sequence, with zero-depth windows kept (they are part of the
-genome). Evenness is the share of those windows within half to one and a half
-times that median.
+Nuclear depth is the median mosdepth mean over the **callable** nuclear
+windows: full-length 500 bp windows off the organelles with at most 1 % N and
+mean mappability of at least 0.9, the mask copy number fits on (without its
+chromosome-length cut). Eelgrass is repeat-rich: in the JS201 pilot only about
+a third of windows pass, and the median over every window (22x at MAPQ 0,
+15x at MAPQ 20) sat far below the depth of the mappable genome (26x), with
+only a quarter of windows near it. ``nuclear_depth_all_q0`` keeps that
+every-window median for comparison. Evenness is the share of callable windows
+within half to one and a half times the median. Without the windows table the
+callable set falls back to every nuclear window, with a note.
 
 The plant's metadata (dataset, site, region, coordinates, nominal depth) come
 from metadata/samples.tsv. Heterozygosity and ploidy need variant calls, and
@@ -39,7 +46,9 @@ from pathlib import Path
 from zostera import __version__
 
 WINDOW = 500
-SUMMARY_VERSION = 1
+SUMMARY_VERSION = 2
+MIN_MAPPABILITY = 0.9   # as copynumber.Params
+MAX_N_FRAC = 0.01
 
 # A plant is flagged, not dropped: the threshold is a prompt to look.
 FLAGS = {
@@ -48,7 +57,7 @@ FLAGS = {
     "high_duplication": ("duplication_pct", ">", 30.0),
     "high_organelle": ("organelle_pct", ">", 50.0),
     "uneven": ("evenness_q20", "<", 0.80),
-    "high_mq0": ("mq0_pct", ">", 10.0),
+    "high_mq0": ("mq0_pct", ">", 50.0),     # JS201, the first real plant: 34 %
 }
 
 METADATA = ["dataset", "role", "species", "site", "site_name", "country", "region", "lat", "lon",
@@ -58,7 +67,8 @@ COLUMNS = (["sample_id", "bioproject", "assembly", "runs"] + METADATA
            + ["reads_raw", "reads_trimmed_pct", "q30_pct", "reads_primary", "mapped_pct", "properly_paired_pct",
               "mq0_pct", "error_rate", "insert_size_mean", "insert_size_sd", "duplication_pct",
               "estimated_library_size", "chloroplast_pct", "mitochondrion_pct", "organelle_pct",
-              "organelle_like_pct", "unplaced_pct", "nuclear_depth_q0", "nuclear_depth_q20",
+              "organelle_like_pct", "unplaced_pct", "callable_pct", "nuclear_depth_q0", "nuclear_depth_q20",
+              "nuclear_depth_all_q0",
               "q20_over_q0", "evenness_q20", "chloroplast_over_nuclear", "downsampled_to", "flags"])
 
 
@@ -133,13 +143,40 @@ def load_organelles(bundle: Path) -> dict[str, str]:
     return out
 
 
-def window_depths(path: Path, skip: set[str], window: int = WINDOW) -> list[float]:
-    """mosdepth means of full-length windows on sequences not in `skip`."""
+def windows_path(bundle: Path) -> Path:
+    return bundle / "windows" / f"windows_{WINDOW}.tsv.gz"
+
+
+def callable_windows(bundle: Path, skip: set[str]) -> tuple[set[tuple[str, int]], int] | None:
+    """Starts of the callable nuclear windows, and how many full-length nuclear windows there are.
+
+    None when the bundle has no windows table (workflows/reference not run).
+    """
+    path = windows_path(bundle)
+    if not path.exists():
+        return None
+    ok, total = set(), 0
+    with gzip.open(path, "rt") as fh:
+        next(fh)
+        for line in fh:
+            c, s, e, _gc, nf, mp = line.rstrip("\n").split("\t")[:6]
+            if c in skip or int(e) - int(s) != WINDOW:
+                continue
+            total += 1
+            if nf not in ("NA", "") and mp not in ("NA", "") and float(nf) <= MAX_N_FRAC \
+                    and float(mp) >= MIN_MAPPABILITY:
+                ok.add((c, int(s)))
+    return ok, total
+
+
+def window_depths(path: Path, skip: set[str], keep: set[tuple[str, int]] | None = None,
+                  window: int = WINDOW) -> list[float]:
+    """mosdepth means of full-length windows on sequences not in `skip` (and in `keep`, if given)."""
     out = []
     with gzip.open(path, "rt") as fh:
         for line in fh:
             c, s, e, d = line.split("\t")[:4]
-            if c not in skip and int(e) - int(s) == window:
+            if c not in skip and int(e) - int(s) == window and (keep is None or (c, int(s)) in keep):
                 out.append(float(d))
     return out
 
@@ -176,7 +213,8 @@ def sample_paths(results: Path, bioproject: str, sample: str, asm: str) -> dict:
             "summary": qc / f"{sample}.{asm}.alignment_qc.json"}
 
 
-def summarise_sample(results: Path, bioproject: str, sample: str, asm: str, organelles: dict[str, str]) -> dict:
+def summarise_sample(results: Path, bioproject: str, sample: str, asm: str, organelles: dict[str, str],
+                     callable_set: tuple[set[tuple[str, int]], int] | None = None) -> dict:
     p = sample_paths(results, bioproject, sample, asm)
     missing = [str(p[k]) for k in ("flagstat", "stats", "markdup", "idxstats", "w_q0", "w_q20") if not p[k].exists()]
     if missing:
@@ -198,11 +236,12 @@ def summarise_sample(results: Path, bioproject: str, sample: str, asm: str, orga
     true_org = {n for n, lab in organelles.items() if not lab.endswith("_like")}
     unplaced = sum(m for name, (_, m, _) in idx.items() if name.startswith("scaffold_") and name not in organelles)
 
+    keep = callable_set[0] if callable_set else None
     depth = {}
     for t in (0, 20):
-        w = window_depths(p[f"w_q{t}"], true_org)
+        w = window_depths(p[f"w_q{t}"], true_org, keep)
         if not w:
-            raise AlignQCError(f"{sample}: no nuclear {WINDOW} bp windows in {p[f'w_q{t}']}")
+            raise AlignQCError(f"{sample}: no callable nuclear {WINDOW} bp windows in {p[f'w_q{t}']}")
         med = statistics.median(w)
         depth[t] = {"median": med,
                     "evenness": sum(0.5 * med <= x <= 1.5 * med for x in w) / len(w) if med > 0 else 0.0}
@@ -229,7 +268,9 @@ def summarise_sample(results: Path, bioproject: str, sample: str, asm: str, orga
         "chloroplast_pct": _pct(cp, mapped), "mitochondrion_pct": _pct(mt, mapped),
         "organelle_pct": _pct(cp + mt, mapped), "organelle_like_pct": _pct(like, mapped),
         "unplaced_pct": _pct(unplaced, mapped),
+        "callable_pct": _pct(len(callable_set[0]), callable_set[1]) if callable_set else None,
         "nuclear_depth_q0": _r(depth[0]["median"], 2), "nuclear_depth_q20": _r(depth[20]["median"], 2),
+        "nuclear_depth_all_q0": _r(statistics.median(window_depths(p["w_q0"], true_org)), 2),
         "q20_over_q0": _r(depth[20]["median"] / depth[0]["median"], 3) if depth[0]["median"] else None,
         "evenness_q20": _r(depth[20]["evenness"], 3),
         "chloroplast_over_nuclear": _r(cp_depth / depth[0]["median"], 1) if cp_depth and depth[0]["median"] else None,
@@ -257,9 +298,11 @@ def flags(row: dict) -> list[str]:
 
 
 def cached_summary(results: Path, bioproject: str, sample: str, asm: str, organelles: dict[str, str],
-                   force: bool = False) -> dict:
+                   force: bool = False, callable_set=None, bundle: Path | None = None) -> dict:
     p = sample_paths(results, bioproject, sample, asm)
     inputs = [p[k] for k in ("flagstat", "stats", "markdup", "idxstats", "w_q0", "w_q20")]
+    if bundle is not None and windows_path(bundle).exists():
+        inputs.append(windows_path(bundle))
     inputs += sorted(p["qc_dir"].glob("*.fastp.json"))
     out = p["summary"]
     if not force and out.exists() and all(x.exists() for x in inputs) \
@@ -267,7 +310,7 @@ def cached_summary(results: Path, bioproject: str, sample: str, asm: str, organe
         cached = json.loads(out.read_text())
         if cached.get("summary_version") == SUMMARY_VERSION:
             return cached
-    s = summarise_sample(results, bioproject, sample, asm, organelles)
+    s = summarise_sample(results, bioproject, sample, asm, organelles, callable_set)
     tmp = out.with_suffix(".part")
     tmp.write_text(json.dumps(s, indent=1) + "\n")
     tmp.replace(out)
@@ -310,11 +353,15 @@ def build(results: Path, repo: Path, asm: str, bundle: Path, *, bioprojects: lis
     notes = []
     if not organelles:
         notes.append(f"{bundle}/features/organelles.bed not found: no organelle share, depth over every sequence")
+    true_org = {n for n, lab in organelles.items() if not lab.endswith("_like")}
+    callable_set = callable_windows(bundle, true_org)
+    if callable_set is None:
+        notes.append(f"{windows_path(bundle)} not found: nuclear depth over every window, not only callable ones")
     meta = sample_metadata(repo)
     rows = []
     for bp, sample in find_samples(results, asm, bioprojects):
         try:
-            s = cached_summary(results, bp, sample, asm, organelles, force)
+            s = cached_summary(results, bp, sample, asm, organelles, force, callable_set, bundle)
         except (AlignQCError, OSError, ValueError, KeyError) as exc:
             notes.append(f"{bp}/{sample}: {exc}")
             continue

@@ -28,9 +28,11 @@ of plants is quick. It needs no container.
 | `chloroplast_pct`, `mitochondrion_pct`, `organelle_pct` | idxstats, `features/organelles.bed` | Share of mapped reads on organelle scaffolds |
 | `organelle_like_pct` | idxstats | On the three scaffolds that are only partly organelle (`_like`); counted apart and treated as nuclear for depth |
 | `unplaced_pct` | idxstats | On other unanchored scaffolds (`scaffold_*`) |
-| `nuclear_depth_q0`, `nuclear_depth_q20` | mosdepth, 500 bp windows | Median depth over full-length windows on every non-organelle sequence, zero-depth windows included |
+| `callable_pct` | `<bundle>/windows/windows_500.tsv.gz` | Share of full-length nuclear windows that are callable: at most 1 % N and mean mappability (k = 100, e = 2) of at least 0.9, the mask copy number fits on |
+| `nuclear_depth_q0`, `nuclear_depth_q20` | mosdepth, 500 bp windows | Median depth over the callable nuclear windows, zero-depth ones included. The depth that decides downsampling (q0) |
+| `nuclear_depth_all_q0` | | The same over every full-length nuclear window, repeats included, for comparison |
 | `q20_over_q0` | | How much depth MAPQ 20 removes |
-| `evenness_q20` | | Share of nuclear windows within 0.5–1.5 times the median |
+| `evenness_q20` | | Share of callable windows within 0.5–1.5 times the median |
 | `chloroplast_over_nuclear` | | Chloroplast depth over nuclear depth, about the chloroplast genomes per nuclear genome copy |
 | `downsampled_to` | `qc/<sample>.<ASM>.ds<X>.json` | Depths the align workflow made downsampled copies at, deepest first ([workflows.md](workflows.md#downsampling)); empty for a plant kept at full depth only |
 | `dataset` … `sample_depth_x` | `metadata/samples.tsv` | Plant metadata; `sample_depth_x` is the nominal depth (bases over genome size), to compare with the measured `nuclear_depth_q20` |
@@ -48,11 +50,37 @@ A flag is a prompt to look, not an exclusion; `include` in
 | `high_duplication` | `duplication_pct` > 30 |
 | `high_organelle` | `organelle_pct` > 50 |
 | `uneven` | `evenness_q20` < 0.8 |
-| `high_mq0` | `mq0_pct` > 10 |
+| `high_mq0` | `mq0_pct` > 50 |
 
-The thresholds are guesses until the pilot plants are in (`FLAGS` in
-`src/zostera/alignqc.py`). Heterozygosity and ploidy, which would catch
+The thresholds are guesses until more pilot plants are in (`FLAGS` in
+`src/zostera/alignqc.py`); `high_mq0` was raised from 10 to 50 % after JS201
+had 34 %. Heterozygosity and ploidy, which would catch
 mixed samples and hybrids, need variant calls and are not here.
+
+## JS201, the first real plant (raven, 2026-12-01)
+
+One Japanese plant (PRJNA463024, two runs, 30 M pairs, 35x nominal) gave the
+first real numbers, and showed why depth has to be taken over callable
+windows only:
+
+| | |
+|---|---|
+| Mapped | 98.9 % |
+| Duplicates | 4.8 % |
+| Chloroplast, mitochondrion | 8.1 %, 2.0 % of mapped reads; chloroplast at 153 times nuclear depth |
+| On unanchored scaffolds | 16.9 % |
+| MAPQ 0 | 34 % of mapped reads; MAPQ 20 keeps 70 % of depth |
+| Insert size, error rate | 684 bp, 1.6 % |
+| Depth over every nuclear window | 22.2x (q0), 15.4x (q20), only a quarter of windows within half to 1.5 times it |
+| Depth over callable windows | about 26x (copy number's mask: 177,381 windows, a third of the genome) |
+
+About two thirds of the eelgrass genome is repeat or otherwise unmappable at
+k = 100, and reads there map at MAPQ 0 or pile up. The first version of this
+table took depth and evenness over every window, flagged JS201 `uneven` and
+`high_mq0`, and the downsampling step would have under-measured deep plants
+the same way. Both now use the callable windows. The 1.6 % error rate is
+probably divergence between a Japanese plant and the Finnish reference plus
+heterozygosity, worth comparing across the panel.
 
 ## On the simulated test data
 

@@ -80,6 +80,21 @@ QC columns: `genome_median_cn` is the median copy number of passing windows
 noise; `busco_cn_mad` and `busco_frac_cn_1.5_2.5` are the negative control
 (BUSCO genes should sit at 2); `chrom_median_cn` is per chromosome.
 
+## First result: JS201 (raven, 2026-12-01)
+
+| | q0 | q20 |
+|---|---|---|
+| Passing windows | 177,381 | 177,381 |
+| BUSCO genes with a passing window | 1,374 | 1,374 |
+| BUSCO baseline depth | 27.0x | 26.9x |
+| Genome median copy number | 1.93 | 1.92 |
+| `genome_cn_mad` | 0.23 | 0.23 |
+| BUSCO genes within 1.5–2.5 | 95.9 % | 95.8 % |
+
+The fit is as tight as herring's best fish. A third of the genome passes the
+mask (177,381 of about 521,000 windows); herring kept half. As there, the
+genome median sits a little under 2.
+
 ## What herring found, to check for here
 
 In herring's 12 truth-set fish, genome median copy number was 1.8–1.9, not 2,

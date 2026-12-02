@@ -219,11 +219,14 @@ process MOSDEPTH {
     """
 }
 
-// Median nuclear depth of one plant: mosdepth's MAPQ >= 0 means over
-// full-length windows, leaving out the organelle sequences named in
-// features/organelles.bed (scaffolds marked `_like` are only partly organelle
-// and stay in). Duplicates are already excluded by mosdepth. This is the same
-// number `zostera qc` reports as nuclear_depth_q0.
+// Median nuclear depth of one plant over its callable windows: mosdepth's
+// MAPQ >= 0 means over full-length windows that the reference's windows table
+// gives at most max_n_frac N and mean mappability of at least min_mappability,
+// leaving out the organelle sequences named in features/organelles.bed
+// (scaffolds marked `_like` are only partly organelle and stay in).
+// Duplicates are already excluded by mosdepth. This is the same number
+// `zostera qc` reports as nuclear_depth_q0. Eelgrass is repeat-rich: over
+// every window, JS201's median was 22x against 26x over callable ones.
 process NUCLEAR_DEPTH {
     tag "${meta.sample_id}"
     label 'process_single'
@@ -232,6 +235,7 @@ process NUCLEAR_DEPTH {
     input:
     tuple val(meta), path(regions)
     path organelles
+    path windows
 
     output:
     tuple val(meta), path("nuclear_depth.txt"), emit: depth
@@ -239,9 +243,17 @@ process NUCLEAR_DEPTH {
     script:
     def org = organelles.name == 'NO_FILE' ? '/dev/null' : organelles
     """
+    zcat ${windows} \\
+        | awk -F '\\t' -v W=${params.window_size} -v MAXN=${params.max_n_frac} -v MINMAP=${params.min_mappability} \\
+            'NR > 1 && \$3 - \$2 == W && \$5 != "NA" && \$6 != "NA" && \$5 + 0 <= MAXN && \$6 + 0 >= MINMAP { print \$1 "\\t" \$2 }' \\
+        > callable.txt
     zcat ${regions} \\
-        | awk -F '\\t' -v W=${params.window_size} 'NR == FNR { if (\$4 !~ /_like\$/) org[\$1] = 1; next }
-                                                  !(\$1 in org) && \$3 - \$2 == W { print \$4 }' ${org} - \\
+        | awk -F '\\t' -v W=${params.window_size} -v ORG=${org} -v OK=callable.txt '
+            BEGIN {
+                while ((getline l < ORG) > 0) { split(l, a, "\\t"); if (a[4] !~ /_like\$/) org[a[1]] = 1 }
+                while ((getline l < OK) > 0) ok[l] = 1
+            }
+            !(\$1 in org) && \$3 - \$2 == W && ((\$1 "\\t" \$2) in ok) { print \$4 }' \\
         | sort -g \\
         | awk '{ v[NR] = \$1 } END { if (NR == 0) exit 1; print (NR % 2 ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2) }' \\
         > nuclear_depth.txt

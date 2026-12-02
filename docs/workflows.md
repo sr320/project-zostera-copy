@@ -99,9 +99,12 @@ which normalises depth anyway) and the somatic question use it.
 The decision is on **measured** nuclear depth, not the nominal depth in
 `metadata/samples.tsv`: a leaf library loses a quarter or more of its reads to
 the chloroplast, plus unmapped reads and duplicates. `NUCLEAR_DEPTH` takes the
-median of the MAPQ 0 window track over full-length windows off the organelle
-scaffolds, duplicates excluded: the same number `zostera qc` reports as
-`nuclear_depth_q0`. `DOWNSAMPLE` then keeps each read pair with probability
+median of the MAPQ 0 window track over the callable nuclear windows (full
+length, off the organelle scaffolds, at most 1 % N, mappability at least 0.9
+in the reference's windows table), duplicates excluded: the same number
+`zostera qc` reports as `nuclear_depth_q0`. Taking every window instead would
+count the repeats, two thirds of the eelgrass genome, and under-measure
+depth: 22x against 26x for JS201. `DOWNSAMPLE` then keeps each read pair with probability
 target / depth (`samtools view --subsample`, fixed seed 42), so mates stay
 together and duplicate flags are kept, and writes
 `<sample>.<ASSEMBLY>.ds40.cram` with a `qc/<sample>.<ASSEMBLY>.ds40.json`
@@ -186,10 +189,10 @@ Add `-resume` after any interruption.
 .venv/bin/zostera qc
 ```
 
-For JS201, expect `nuclear_depth_q20` somewhat under the nominal 35x (organelle
-reads, unmapped reads and duplicates all take a share), and look at
-`organelle_pct` and `mapped_pct`: they are the first real numbers for how much
-of a leaf library is eelgrass nuclear DNA.
+JS201's numbers are in [qc.md](qc.md#js201-the-first-real-plant-raven-2026-12-01):
+about 26x over the callable genome against 35x nominal, 10 % organelle
+reads, 5 % duplicates. The alignment took 1 h 24 min and 28.6 CPU hours,
+about one CPU hour per million read pairs.
 
 ```bash
 .venv/bin/zostera copynumber --bioproject PRJNA463024
