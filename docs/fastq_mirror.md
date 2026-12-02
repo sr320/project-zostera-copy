@@ -20,6 +20,10 @@ fine-scale and regional sets, then the deep clonal-lineage sets.
 - Once `metadata/samples.tsv` has rows for a project (columns `run_accession`,
   `bioproject`, `include`): exactly the runs marked `include` = yes.
 
+The table now lists every project ([samples.md](samples.md)). It excludes one
+run, SRR21814109 in PRJNA887384, registered with 6,300 bases, so the mirror
+takes 728 runs and 1,456 files; the figures below still count that run.
+
 By ENA's sizes on 2026-12-01 the list comes to 729 runs, 1,458 files and
 5.68 TB:
 

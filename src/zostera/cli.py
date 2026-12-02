@@ -192,3 +192,61 @@ def fetch_reference_cmd(assembly, dest, plan_only, check_only):
             fg="red"))
         sys.exit(1)
     click.echo(f"\nWrote {target}/reference_provenance.json")
+
+
+@main.command("samples")
+@click.option("--fetch", is_flag=True,
+              help="Fetch the BioSample records again (NCBI and ENA) into metadata/biosample-attributes-<today>.tsv first.")
+@click.option("--check", "check_only", is_flag=True,
+              help="Exit 1 if metadata/samples.tsv differs from what the inputs give; write nothing.")
+def samples_cmd(fetch, check_only):
+    """Build metadata/samples.tsv: one row per mirrored run, with site, coordinates and expected genet.
+
+    Built from metadata/ena-runs-*.tsv, filtered as the mirror filters, and the
+    latest metadata/biosample-attributes-*.tsv. Needs the network only with --fetch.
+    """
+    import datetime
+
+    from zostera.samples import (
+        SAMPLES,
+        SamplesError,
+        build_rows,
+        fetch_biosamples,
+        latest_attributes,
+        mirrored_runs,
+        read_attributes,
+        render,
+        summarize,
+        write_attributes,
+        write_samples,
+    )
+
+    repo = _repo()
+    try:
+        runs = mirrored_runs(repo)
+        if fetch:
+            attrs = repo / "metadata" / f"biosample-attributes-{datetime.date.today().isoformat()}.tsv"
+            write_attributes(attrs, fetch_biosamples([r["sample_accession"] for r in runs]))
+            click.echo(f"Wrote {attrs.relative_to(repo)}")
+        attrs = latest_attributes(repo)
+        if attrs is None:
+            raise click.ClickException("No metadata/biosample-attributes-*.tsv; run `zostera samples --fetch`.")
+        rows = build_rows(runs, read_attributes(attrs))
+    except SamplesError as exc:
+        raise click.ClickException(str(exc)) from None
+    except OSError as exc:
+        raise click.ClickException(f"could not read BioSample records: {exc}") from None
+
+    target = repo / SAMPLES
+    if check_only:
+        if not target.exists() or target.read_text() != render(rows):
+            click.echo(click.style(f"{SAMPLES} is not what the inputs give; run `zostera samples`.", fg="red"))
+            sys.exit(1)
+        click.echo(f"ok: {SAMPLES} matches {attrs.name} and the run tables")
+        return
+    write_samples(target, rows)
+    click.echo(f"Wrote {SAMPLES}: {len(rows)} runs, {len({r['sample_accession'] for r in rows})} samples, "
+               f"{len({r['bioproject'] for r in rows})} BioProjects (BioSample records: {attrs.name})\n")
+    click.echo(_table(summarize(rows), ["dataset", "role", "samples", "runs", "sites", "expected_genets",
+                                        "with_coords", "depth_x"]))
+
