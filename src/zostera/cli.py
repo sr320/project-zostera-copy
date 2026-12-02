@@ -1,4 +1,4 @@
-"""`zostera` command line. Both commands are adapted from project-herring-copy
+"""`zostera` command line. Every command is adapted from project-herring-copy
 (VENDORED_FROM_HERRING.md)."""
 from __future__ import annotations
 
@@ -192,3 +192,81 @@ def fetch_reference_cmd(assembly, dest, plan_only, check_only):
             fg="red"))
         sys.exit(1)
     click.echo(f"\nWrote {target}/reference_provenance.json")
+
+
+@main.command("build-dashboard")
+@click.option("--out", default=None, type=click.Path(dir_okay=False), help="Default: site/data.json.")
+@click.option("--no-ena", is_flag=True, help="Do not ask ENA for each project's FASTQ sizes.")
+@click.option("--no-mirror", is_flag=True, help="Do not read the gannet mirror ledgers.")
+@click.option("--jobs", default=8, show_default=True, help="ENA and gannet requests at once.")
+@click.option("--remote", default="origin", show_default=True)
+def build_dashboard_cmd(out, no_ena, no_mirror, jobs, remote):
+    """Write site/data.json for the GitHub Pages dashboard (site/index.html)."""
+    import urllib.error
+    from concurrent.futures import ThreadPoolExecutor
+
+    from zostera.dashboard import build, write
+    from zostera.ena import ENAError
+    from zostera.mirror import (
+        LEDGER_NAME,
+        MirrorError,
+        configured_accessions,
+        load_data_host,
+        read_ledger_text,
+        wanted_files,
+    )
+    from zostera.net import get_text
+
+    repo = _repo()
+    accs = configured_accessions(repo)
+
+    def ena(acc):
+        try:
+            return wanted_files(repo, acc)[0]
+        except (ENAError, MirrorError, urllib.error.URLError, OSError) as exc:
+            click.echo(click.style(f"ENA unreadable for {acc}: {exc}", fg="yellow"), err=True)
+            return None
+
+    base = load_data_host(repo).get("url_base")
+
+    def ledger(acc):
+        """The ledger; {} when nothing is mirrored yet; an exception when gannet cannot be read."""
+        try:
+            return read_ledger_text(get_text(f"{base.rstrip('/')}/raw/{acc}/{LEDGER_NAME}"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return {}
+            return exc
+        except (urllib.error.URLError, OSError) as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        wanted = {acc: None for acc in accs} if no_ena else dict(zip(accs, pool.map(ena, accs), strict=True))
+        ledgers = None
+        if base and not no_mirror:
+            got = dict(zip(accs, pool.map(ledger, accs), strict=True))
+            bad = next((v for v in got.values() if isinstance(v, Exception)), None)
+            if bad is None:
+                ledgers = got
+            else:
+                click.echo(click.style(f"gannet mirror unreadable: {bad}", fg="yellow"), err=True)
+
+    data = build(repo, wanted=wanted, ledgers=ledgers, repo_url=_repo_url(repo, remote), url_base=base)
+    path = write(data, Path(out) if out else repo / "site" / "data.json")
+    t = data["totals"]
+    click.echo(f"Wrote {path}: {t['projects']} projects, {t['runs']} runs, {t['gb_planned']} GB planned, "
+               f"{t['mirrored_gb']} GB on gannet ({t['projects_complete']} complete)")
+
+
+def _repo_url(repo: Path, remote: str) -> str:
+    """The GitHub URL of the repository: from Actions' environment, else the remote."""
+    import os
+    import re
+    import subprocess
+
+    if os.environ.get("GITHUB_REPOSITORY"):
+        return f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ['GITHUB_REPOSITORY']}"
+    origin = subprocess.run(["git", "remote", "get-url", remote], cwd=repo, capture_output=True,
+                            text=True).stdout.strip()
+    m = re.search(r"github\.com[:/](.+?)(\.git)?$", origin)
+    return f"https://github.com/{m.group(1)}" if m else ""
