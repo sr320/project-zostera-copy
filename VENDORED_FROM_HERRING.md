@@ -7,7 +7,8 @@ vendored most of it from
 (MIT, Copyright (c) 2026 Roberts Lab, University of Washington). Each entry
 names the source file and the herring commit that last changed it, so a fix in
 either project can be carried across by hand. The checkout copied from was at
-`3a233de`.
+`3a233de` for the mirror and reference code, and at `fb9f07c` for the
+workflows.
 
 In every file `herring` became `zostera` (package, command, `ZOSTERA_*`
 variables). Other changes:
@@ -28,12 +29,19 @@ variables). Other changes:
 | `.github/workflows/pages.yml` | same path | `2a0881a` | Command name |
 | `tests/test_dashboard.py` | same path | `2a0881a` | Rewritten on an eelgrass fixture: panel roll-up, sites and coastlines |
 | `pyproject.toml`, `.gitignore` | same paths | `4267ba9`, `9f6afdf` | Name and description; numpy dropped until a step needs it |
+| `src/zostera/reference.py` organelles (`organelle_scaffold_rows`, `fetch_organelles`, `write_decoys`) | none | | New: organelle scaffolds already in an assembly are named in `features/organelles.bed`; decoys are appended as `alignment.fna` only for an assembly registered with `organelle_decoys: true`; provenance names `alignment_fasta` |
+| `src/zostera/samplesheet.py`, `src/zostera/cli.py` (`zostera samplesheet`) | `src/herring/samplesheet.py`, `src/herring/cli.py` | `9f6afdf`, `4267ba9` | Plants and included runs from `metadata/samples.tsv` instead of ENA's sample alias; one sheet can span BioProjects (`--accession` repeatable, `--dataset`), with ENA and gannet read several at once |
+| `tests/test_samplesheet.py` | same path | `9f6afdf` | Rewritten on a sample-table fixture |
+| `config/base.config` | same path | `9f6afdf` | Default assembly `Zmarina_668_v3.1`; this project's gannet URL; `ZOSTERA_*` variables |
+| `workflows/reference/`, `modules/reference.nf` | same paths | `9f6afdf` | FASTA from the bundle's `alignment_fasta`; 500 bp windows (PLAN.md 3.4); BUSCO `liliopsida_odb10`; memory scaled to a 260 Mb genome |
+| `workflows/align/`, `modules/align.nf` | same paths | `405298c`, `3a233de`, `fb9f07c` | FASTA from `alignment_fasta`, and the index checked against it; 500 bp windows; `samtools idxstats` added to SAMPLE_STATS for the organelle share; bwa-mem2 memory 24 GB |
+| `bin/pull-images.sh`, `assets/NO_FILE` | same paths | `4496df2`, `9f6afdf` | None |
+| `tests/fixtures/make_workflow_fixtures.py`, `.github/workflows/nextflow.yml` | same paths | `9f6afdf` | A 5 kb chloroplast scaffold carrying a quarter of each library's reads, and its `organelles.bed`; CI also checks an idxstats file |
+| `docs/workflows.md` | same path | `fb9f07c` | Rewritten for eelgrass: organelles, the JS201 pilot on raven, no copy number step yet |
 
-Not vendored yet: the reference workflow (`workflows/reference`),
-alignment (`samplesheet`, `workflows/align`, `modules/`, `config/base.config`),
-and the copy number step. They come with the pilot (PLAN.md
-phase 1), once the v3.1 reference is located and herring's own pilot has
-settled them.
+Not vendored yet: herring's copy number step (`herring copynumber`,
+`docs/copynumber.md`). It needs the BUSCO baseline from the reference workflow
+and a few aligned plants first.
 
 When vendoring more, add a row with the herring commit
 (`git -C <herring checkout> log -1 --format=%h -- <file>`).

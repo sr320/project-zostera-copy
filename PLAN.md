@@ -145,9 +145,11 @@ ledger per project on gannet. Needs no Hyak time.
 - Reads are staged from the gannet mirror, never from ENA or NCBI:
   `fastp` → `bwa-mem2` → `samtools markdup` → CRAM, as in herring's
   `workflows/align`.
-- All samples to v3.1 with the chloroplast and mitochondrial genomes included
-  as decoys, so organelle reads (a large share of plant libraries) and their
-  nuclear insertions do not create false duplications.
+- All samples to v3.1 with the chloroplast and mitochondrial genomes in the
+  reference, so organelle reads (a large share of plant libraries) and their
+  nuclear insertions do not create false duplications. v3.1 already holds
+  both as unanchored scaffolds (found 2026-12-01), so they are marked in
+  `features/organelles.bed` rather than added again (docs/workflows.md).
 - Samples above 60x are also downsampled to 40x for the population analyses,
   so depth does not track study. The full-depth CRAM is kept for the somatic
   question.

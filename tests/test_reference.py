@@ -376,3 +376,98 @@ def test_token_is_not_sent_to_another_host():
     assert same.get_header("Authorization") == "Bearer abc"
     away = handler.redirect_request(req, None, 302, "Found", {}, "https://storage.example/signed?x=1")
     assert away.get_header("Authorization") is None and not away.has_header("Authorization")
+
+
+# --- organelles ----------------------------------------------------------------------
+
+CHLOROPLAST = "ACGT" * 30 + "AC"     # 122 bp
+
+
+def _set_jgi(repo, **fields):
+    path = repo / "data" / "reference" / "genome_assemblies.yaml"
+    registry = yaml.safe_load(path.read_text())
+    next(a for a in registry["assemblies"] if a["assembly_id"] == "JGI").update(fields)
+    path.write_text(yaml.safe_dump(registry))
+    return registry, path
+
+
+def _efetch(hosts, seq=CHLOROPLAST, acc="NC_9.1"):
+    base = hosts.get_text
+
+    def get_text(url):
+        if url.startswith("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?"):
+            assert "db=nuccore" in url and url.endswith("id=" + acc), url
+            return f">{acc} Zostera marina chloroplast, complete genome\n" + seq[:60] + "\n" + seq[60:] + "\n"
+        return base(url)
+    return get_text
+
+
+def test_organelle_scaffolds_are_marked_and_checked(repo, tmp_path):
+    _set_jgi(repo, organelle_scaffolds=[{"name": "chr2", "compartment": "mitochondrion", "length": 8}],
+             organelle_like_scaffolds=[{"name": "chr1", "compartment": "chloroplast", "length": 12}])
+    hosts = FakeHosts()
+    dest = tmp_path / "jgi"
+    prov = fetch_bundle(repo, dest=dest, get_text=hosts.get_text, download=hosts.download,
+                        environ={"ZOSTERA_JGI_TOKEN": "abc"})
+    assert (dest / "features" / "organelles.bed").read_text() == (
+        "chr2\t0\t8\tmitochondrion\t.\t+\nchr1\t0\t12\tchloroplast_like\t.\t+\n")
+    assert prov["alignment_fasta"] == "genomic.fna" and not (dest / "alignment.fna").exists()
+    assert prov["organelle_decoys"] == [] and len(prov["organelle_sequences"]) == 2
+    assert check_bundle(dest) == []
+
+    _set_jgi(repo, organelle_scaffolds=[{"name": "chr2", "compartment": "mitochondrion", "length": 9}])
+    with pytest.raises(ReferenceError, match="registered as 9 bp"):
+        fetch_bundle(repo, dest=dest, get_text=hosts.get_text, download=hosts.download,
+                     environ={"ZOSTERA_JGI_TOKEN": "abc"})
+    _set_jgi(repo, organelle_scaffolds=[{"name": "chrM", "compartment": "mitochondrion", "length": 9}])
+    with pytest.raises(ReferenceError, match="chrM is not a sequence"):
+        fetch_bundle(repo, dest=dest, get_text=hosts.get_text, download=hosts.download,
+                     environ={"ZOSTERA_JGI_TOKEN": "abc"})
+
+
+def test_organelle_decoys_are_appended(repo, tmp_path):
+    registry, path = _set_jgi(repo, organelle_decoys=True)
+    registry["organelles"] = [
+        {"accession": "NC_9.1", "compartment": "chloroplast", "length": len(CHLOROPLAST), "decoy": True},
+        {"accession": "NC_8.1", "compartment": "mitochondrion", "length": 5, "decoy": False}]
+    path.write_text(yaml.safe_dump(registry))
+    hosts = FakeHosts()
+    dest = tmp_path / "jgi"
+    prov = fetch_bundle(repo, dest=dest, get_text=_efetch(hosts), download=hosts.download,
+                        environ={"ZOSTERA_JGI_TOKEN": "abc"})
+    assert prov["alignment_fasta"] == "alignment.fna"
+    aln = (dest / "alignment.fna").read_text()
+    assert aln.startswith((dest / "genomic.fna").read_text()) and ">NC_9.1 Zostera marina chloroplast" in aln
+    assert "".join(aln.split(">NC_9.1")[1].splitlines()[1:]) == CHLOROPLAST
+    assert (dest / "features" / "organelles.bed").read_text() == f"NC_9.1\t0\t{len(CHLOROPLAST)}\tchloroplast\t.\t+\n"
+    assert prov["genome_length"] == 20 and (dest / "chrom.sizes").read_text().count("\n") == 2   # the assembly alone
+    assert [d["accession"] for d in prov["organelle_decoys"]] == ["NC_9.1"]
+    assert check_bundle(dest) == []
+
+    with pytest.raises(ReferenceError, match="registered as 122 bp"):
+        fetch_bundle(repo, dest=dest, get_text=_efetch(hosts, seq=CHLOROPLAST + "A"), download=hosts.download,
+                     environ={"ZOSTERA_JGI_TOKEN": "abc"})
+    with pytest.raises(ReferenceError, match="not NC_9.1"):
+        fetch_bundle(repo, dest=dest,
+                     get_text=lambda url: ">NC_7.1 other\nACGT\n" if "efetch" in url else hosts.get_text(url),
+                     download=hosts.download, environ={"ZOSTERA_JGI_TOKEN": "abc"})
+
+
+def test_decoys_requested_but_none_marked(repo, tmp_path):
+    _set_jgi(repo, organelle_decoys=True)
+    hosts = FakeHosts()
+    with pytest.raises(ReferenceError, match="no organelle"):
+        fetch_bundle(repo, dest=tmp_path / "jgi", get_text=hosts.get_text, download=hosts.download,
+                     environ={"ZOSTERA_JGI_TOKEN": "abc"})
+
+
+def test_real_registry_organelles():
+    from zostera.reference import COMPARTMENTS, load_organelles
+
+    jgi = resolve_assembly(REPO_ROOT)
+    assert not jgi.get("organelle_decoys")         # v3.1 holds its own organelle genomes
+    scaffolds = jgi["organelle_scaffolds"] + jgi["organelle_like_scaffolds"]
+    assert {o["compartment"] for o in scaffolds} == set(COMPARTMENTS)
+    assert len({o["name"] for o in scaffolds}) == len(scaffolds) == 9
+    organelles = load_organelles(REPO_ROOT)
+    assert len(organelles) == 4 and not any(o["decoy"] for o in organelles)

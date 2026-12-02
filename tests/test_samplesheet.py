@@ -1,0 +1,156 @@
+"""Offline tests for `zostera samplesheet` (src/zostera/samplesheet.py)."""
+from __future__ import annotations
+
+import csv
+import shutil
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from zostera import samplesheet
+from zostera.cli import main
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Plants as metadata/samples.tsv names them; SRR7 is marked include = no.
+TABLE = [
+    ("JS201", "SAMN1", "PRJT", "SRR1", "jgi_range_wide", "yes"),
+    ("JS201", "SAMN1", "PRJT", "SRR2", "jgi_range_wide", "yes"),     # second run, same plant
+    ("SE_3", "SAMN3", "PRJT", "SRR3", "jgi_range_wide", "yes"),       # single-end
+    ("B_4", "SAMN4", "PRJT", "SRR4", "jgi_range_wide", "yes"),
+    ("B_5", "SAMN5", "PRJT", "SRR5", "jgi_range_wide", "yes"),
+    ("B_7", "SAMN7", "PRJT", "SRR7", "jgi_range_wide", "no"),
+    ("K_1", "SAMN8", "PRJU", "SRR8", "kiel_seedlings", "yes"),
+]
+
+
+@pytest.fixture
+def repo(tmp_path):
+    r = tmp_path / "repo"
+    (r / "data").mkdir(parents=True)
+    (r / "metadata").mkdir()
+    shutil.copy(REPO_ROOT / "data" / "data_host.yaml", r / "data")
+    (r / "data" / "mirror_projects.yaml").write_text(
+        "library_strategies: [WGS, OTHER]\nplatforms: [ILLUMINA]\nlibrary_sources: [GENOMIC]\ntaxids: [29655]\n"
+        "projects:\n  - accession: PRJT\n  - accession: PRJU\n")
+    with (r / "metadata" / "samples.tsv").open("w", newline="") as fh:
+        w = csv.writer(fh, delimiter="\t", lineterminator="\n")
+        w.writerow(["sample_id", "sample_accession", "bioproject", "run_accession", "dataset", "include"])
+        w.writerows(TABLE)
+    return r
+
+
+def _run(run, sample, files, reads="100"):
+    paired = len(files) == 2
+    return {"run_accession": run, "sample_accession": sample, "sample_alias": "ignored",
+            "library_strategy": "OTHER", "library_layout": "PAIRED" if paired else "SINGLE",
+            "library_source": "GENOMIC", "instrument_platform": "ILLUMINA", "tax_id": "29655",
+            "read_count": reads, "base_count": "1",
+            "fastq_ftp": ";".join(f"ftp.sra.ebi.ac.uk/vol1/{f}" for f in files),
+            "fastq_md5": ";".join(f"ena-{f}" for f in files),
+            "fastq_bytes": ";".join("10" for _ in files)}
+
+
+REPORT = {
+    "PRJT": [
+        _run("SRR1", "SAMN1", ["SRR1_1.fastq.gz", "SRR1_2.fastq.gz"]),
+        _run("SRR2", "SAMN1", ["SRR2_1.fastq.gz", "SRR2_2.fastq.gz"]),
+        _run("SRR3", "SAMN3", ["SRR3.fastq.gz"]),
+        _run("SRR4", "SAMN4", ["SRR4_1.fastq.gz", "SRR4_2.fastq.gz"]),
+        _run("SRR5", "SAMN5", ["SRR5_1.fastq.gz", "SRR5_2.fastq.gz"]),
+        _run("SRR7", "SAMN7", ["SRR7_1.fastq.gz", "SRR7_2.fastq.gz"]),
+    ],
+    "PRJU": [_run("SRR8", "SAMN8", ["SRR8_1.fastq.gz", "SRR8_2.fastq.gz"])],
+}
+
+
+def _ledger(files, stale=()):
+    return {f: {"run_accession": f.split("_")[0].split(".")[0], "file": f, "md5": f"gannet-{f}",
+                "ena_md5": "old" if f in stale else f"ena-{f}"} for f in files}
+
+
+ALL = ["SRR1_1.fastq.gz", "SRR1_2.fastq.gz", "SRR2_1.fastq.gz", "SRR2_2.fastq.gz", "SRR3.fastq.gz",
+       "SRR4_1.fastq.gz", "SRR4_2.fastq.gz", "SRR5_1.fastq.gz",              # SRR5 half mirrored
+       "SRR7_1.fastq.gz", "SRR7_2.fastq.gz"]                                # mirrored, but include = no
+
+
+def _fetch(acc):
+    return REPORT[acc]
+
+
+def test_rows_take_plants_from_the_sample_table(repo):
+    rows, notes = samplesheet.build(repo, "PRJT", _ledger(ALL), fetch_runs=_fetch)
+    rows = samplesheet.limit_samples(rows, None)
+    got = [(r["sample_id"], r["run_accession"], r["layout"]) for r in rows]
+    assert got == [("B_4", "SRR4", "PAIRED"), ("JS201", "SRR1", "PAIRED"), ("JS201", "SRR2", "PAIRED"),
+                   ("SE_3", "SRR3", "SINGLE")]
+    srr1 = rows[1]
+    assert srr1["md5_1"] == "gannet-SRR1_1.fastq.gz" and srr1["fastq_2"] == "SRR1_2.fastq.gz"
+    assert srr1["sample_accession"] == "SAMN1" and srr1["read_count"] == "100"
+    assert rows[3]["fastq_2"] == "" and rows[3]["md5_2"] == ""
+    assert any("not (fully) on gannet" in n and "SRR5" in n for n in notes)
+    assert any("not marked include" in n for n in notes)       # SRR7
+
+
+def test_stale_ledger_rows_runs_and_limit(repo):
+    rows, _ = samplesheet.build(repo, "PRJT", _ledger(ALL, stale={"SRR4_2.fastq.gz"}),
+                                runs=["SRR4", "SRR1"], fetch_runs=_fetch)
+    assert [r["run_accession"] for r in rows] == ["SRR1"]
+    rows, _ = samplesheet.build(repo, "PRJT", _ledger(ALL), fetch_runs=_fetch)
+    assert {r["sample_id"] for r in samplesheet.limit_samples(rows, 2)} == {"B_4", "JS201"}
+
+
+def test_accessions_for(repo):
+    assert samplesheet.accessions_for(repo, dataset="kiel_seedlings") == ["PRJU"]
+    assert samplesheet.accessions_for(repo, accessions=["PRJT"]) == ["PRJT"]
+    with pytest.raises(samplesheet.SampleSheetError, match="no dataset"):
+        samplesheet.accessions_for(repo, dataset="nope")
+    with pytest.raises(samplesheet.SampleSheetError, match="not in"):
+        samplesheet.accessions_for(repo, accessions=["PRJX"])
+
+
+def _write_ledger(path, files):
+    with path.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["run_accession", "file", "md5", "ena_md5"], delimiter="\t")
+        w.writeheader()
+        w.writerows(_ledger(files).values())
+
+
+def test_cli_writes_sheet(repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("ZOSTERA_REPO", str(repo))
+    monkeypatch.setattr("zostera.mirror.fetch_run_report", _fetch)
+    ledger = tmp_path / "mirror_manifest.tsv"
+    _write_ledger(ledger, ALL)
+    out = tmp_path / "sheet.tsv"
+    res = CliRunner().invoke(main, ["samplesheet", "--accession", "PRJT", "--ledger", str(ledger), "--out", str(out)])
+    assert res.exit_code == 0, res.output
+    sheet = list(csv.DictReader(out.open(), delimiter="\t"))
+    assert list(sheet[0]) == samplesheet.COLUMNS and len(sheet) == 4
+
+    res = CliRunner().invoke(main, ["samplesheet", "--dataset", "jgi_range_wide", "--ledger", str(ledger)])
+    assert res.exit_code != 0 and "single --accession" in res.output
+
+
+def test_cli_reads_each_ledger_from_gannet(repo, tmp_path, monkeypatch):
+    import urllib.error
+
+    monkeypatch.setenv("ZOSTERA_REPO", str(repo))
+    monkeypatch.setattr("zostera.mirror.fetch_run_report", _fetch)
+    ledger = tmp_path / "ledger.tsv"
+    _write_ledger(ledger, ALL)
+    asked = []
+
+    def get_text(url):
+        asked.append(url)
+        if "/raw/PRJT/" in url:
+            return ledger.read_text()
+        raise urllib.error.HTTPError(url, 404, "not found", {}, None)
+
+    monkeypatch.setattr("zostera.net.get_text", get_text)
+    out = tmp_path / "both.tsv"
+    res = CliRunner().invoke(main, ["samplesheet", "--accession", "PRJT", "--accession", "PRJU", "--out", str(out)])
+    assert res.exit_code == 0, res.output
+    assert sorted(u.rsplit("/raw/", 1)[1] for u in asked) == ["PRJT/mirror_manifest.tsv", "PRJU/mirror_manifest.tsv"]
+    assert "1 of 2 BioProject(s) have no run on gannet yet" in res.output
+    assert len(list(csv.DictReader(out.open(), delimiter="\t"))) == 4

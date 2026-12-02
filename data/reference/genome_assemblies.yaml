@@ -49,6 +49,25 @@ assemblies:
       - {role: annotation_info, name: Zmarina_668_v3.1.annotation_info.txt, bytes: 4200180, md5: 0ef131a7ae44bd63c5873d52f563ccb7, jgi_file_id: 601ae846117e5d4b9d2b77c4}
       - {role: readme, name: Zmarina_668_v3.1.readme.txt, bytes: 5247, md5: a417be8e8a895cfa29c6888723f3b675, jgi_file_id: 601ae846117e5d4b9d2b77c0}
       - {role: data_policy, name: Zmarina_668_v3.1.DataReleasePolicy.html, bytes: 705, md5: 78498e305213045fb4b57b5037908ec1, jgi_file_id: 601ae847117e5d4b9d2b77cc}
+    # v3.1 already holds its organelle genomes as unanchored scaffolds, so no
+    # decoys are appended (they would duplicate these and drop every organelle
+    # read to MAPQ 0); the scaffolds are marked in features/organelles.bed.
+    # Found 2026-12-01 with minimap2 -x asm10 of the four sequences under
+    # `organelles:` against genomic.fna: each is covered over >99.9% of its
+    # length, and only by these scaffolds (no hit of 1 kb or more on Chr01-Chr06).
+    organelle_scaffolds:
+      - {name: scaffold_70, compartment: chloroplast, length: 197800}      # all of NC_036014.1; longer, so likely an inverted repeat twice
+      - {name: scaffold_52, compartment: mitochondrion, length: 249735}
+      - {name: scaffold_360, compartment: mitochondrion, length: 78915}
+      - {name: scaffold_372, compartment: mitochondrion, length: 78088}
+      - {name: scaffold_838, compartment: mitochondrion, length: 53757}
+      - {name: scaffold_1407, compartment: mitochondrion, length: 33121}
+    # Partly organelle: a nuclear insertion or a chimera. Organelle reads may
+    # also land here, so they are kept out of nuclear depth like the above.
+    organelle_like_scaffolds:
+      - {name: scaffold_935, compartment: chloroplast, length: 49692}      # bp 7-39,806 match NC_036014.1 at 98.4%
+      - {name: scaffold_848, compartment: mitochondrion, length: 53616}    # bp 7-36,380 match at 98.8-99.6%
+      - {name: scaffold_1469, compartment: mitochondrion, length: 30757}   # bp 84-21,581 match at 95-96%
 
   # California assemblies. Moore et al. 2025, Nature Plants 11:2409
   # (doi:10.1038/s41477-025-02142-2); reads in PRJNA1237350. Not at NCBI.
@@ -256,11 +275,15 @@ assemblies:
     annotated: true
     source: ncbi
 
-# Organelle genomes to add to the alignment reference as decoys (PLAN.md 3.3).
-# Whether v3.1's unanchored scaffolds already hold organelle sequence is to be
-# checked when the bundle is built.
+# Eelgrass organelle genomes at NCBI. `zostera fetch-reference` appends those
+# marked `decoy: true` to an assembly registered with `organelle_decoys: true`
+# (PLAN.md 3.3). None is a decoy now: v3.1 already holds all four
+# (`organelle_scaffolds` above). The 2023 mitochondrion (two chromosomes,
+# 336 kb) and the 2017 one (191 kb) cover each other almost entirely; plant
+# mitochondria recombine across repeats, so the two are arrangements of
+# largely the same sequence.
 organelles:
-  - {accession: "NC_036014.1", what: "chloroplast, complete genome", length: 143877}
-  - {accession: "NC_035345.1", what: "mitochondrion, complete genome (voucher C2544)", length: 191481}
-  - {accession: "OR336317.1", what: "mitochondrion chromosome 1 (2023 two-chromosome assembly)", length: 184709}
-  - {accession: "OR336318.1", what: "mitochondrion chromosome 2 (2023 two-chromosome assembly)", length: 151643}
+  - {accession: "NC_036014.1", compartment: chloroplast, what: "chloroplast, complete genome", length: 143877, decoy: false}
+  - {accession: "NC_035345.1", compartment: mitochondrion, what: "mitochondrion, complete genome (voucher C2544)", length: 191481, decoy: false}
+  - {accession: "OR336317.1", compartment: mitochondrion, what: "mitochondrion chromosome 1 (2023 two-chromosome assembly)", length: 184709, decoy: false}
+  - {accession: "OR336318.1", compartment: mitochondrion, what: "mitochondrion chromosome 2 (2023 two-chromosome assembly)", length: 151643, decoy: false}
