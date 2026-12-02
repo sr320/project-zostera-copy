@@ -18,6 +18,7 @@ assembly, the `assembly_id` otherwise.
 | `features/genes.bed`, `features/exons.bed` | BED6 per gene and per exon |
 | `gene_info.tsv` | Gene id, symbol, description, position |
 | `reference_provenance.json` | Sources, checksums, derivation rules |
+| `DATA_USE.txt` | The source's terms and the acknowledgment it asks for ([data_use.md](data_use.md)) |
 
 ## Sources
 

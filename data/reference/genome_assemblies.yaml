@@ -30,7 +30,11 @@ assemblies:
     jgi_organism: Zmarina
     portal: "https://data.jgi.doe.gov/refine-download/phytozome?organism=Zmarina"
     doi: "10.25585/1487798"
-    data_policy: "JGI: Unrestricted; read Zmarina_668_v3.1.DataReleasePolicy.html after download"
+    # JGI proposal 877, accepted 2012-03-22: the pre-November-2018 Data Usage
+    # Policy, whose restrictions ended on publication (2021). docs/data_use.md.
+    data_policy: "JGI Data Usage Policy (proposals accepted before November 2018): Unrestricted. Read Zmarina_668_v3.1.DataReleasePolicy.html in the bundle"
+    acknowledgment: "These sequence data were produced by the US Department of Energy Joint Genome Institute https://www.jgi.doe.gov in collaboration with the user community."
+    cite: "Ma et al. 2021, F1000Research 10:289 (doi:10.12688/f1000research.38156.1); Olsen et al. 2016, Nature 530:331; Phytozome; JGI data doi:10.25585/1487798"
     files:
       - {role: genome, name: Zmarina_668_v2.0.fa.gz, bytes: 75446397, md5: 26f4b39604c05a0f4e1673318cb4fb2a, jgi_file_id: 601ae847117e5d4b9d2b77ce}
       - {role: genome_softmasked, name: Zmarina_668_v2.0.softmasked.fa.gz, bytes: 80298398, md5: e51b3038a448a49619da42763881cc41, jgi_file_id: 601ae847117e5d4b9d2b77cf}
@@ -58,6 +62,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28702679.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar913-Mar3.v2.genome.fasta.gz, bytes: 65377643, md5: 440c75fb32ce6b43cd32ca534cc48244, url: "https://ndownloader.figshare.com/files/53359928"}
       - {role: genes_gff3, name: Zmar913-Mar3.v2.gff3.gz, bytes: 3590972, md5: 26fc5523aadf60b511e8f05bfed85da8, url: "https://ndownloader.figshare.com/files/53359916"}
@@ -72,6 +77,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28702679.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar107-Hum1.v2.genome.fasta.gz, bytes: 71629014, md5: c01827e1f615409864db64b026fc7419, url: "https://ndownloader.figshare.com/files/53359523"}
       - {role: genes_gff3, name: Zmar107-Hum1.v2.gff3.gz, bytes: 4142583, md5: 1e412a67901767f26a4925e7e694db80, url: "https://ndownloader.figshare.com/files/53359508"}
@@ -86,6 +92,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28702679.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar108-Cre1.v1.genome.fasta.gz, bytes: 96658667, md5: dd41568ee8e2d752b6395c2130b29778, url: "https://ndownloader.figshare.com/files/53359721"}
       - {role: genes_gff3, name: Zmar108-Cre1.v1.gff3.gz, bytes: 4344804, md5: 4781fb342a254bb53a74a8a5c90e23cd, url: "https://ndownloader.figshare.com/files/53359712"}
@@ -100,6 +107,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28702679.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar106-Eel1.v1.genome.fasta.gz, bytes: 94435746, md5: e3bf83838e74b9105f9f5cdc0d481c1b, url: "https://ndownloader.figshare.com/files/53359340"}
       - {role: genes_gff3, name: Zmar106-Eel1.v1.gff3.gz, bytes: 4363531, md5: 7f2d262ec110b51ca0d392b53c81381d, url: "https://ndownloader.figshare.com/files/53359328"}
@@ -114,6 +122,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28702679.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar1010-Tom3.v1.genome.fasta.gz, bytes: 98862355, md5: a812aab42fd09256a11055bc44e89f44, url: "https://ndownloader.figshare.com/files/53361380"}
       - {role: genes_gff3, name: Zmar1010-Tom3.v1.gff3.gz, bytes: 4806907, md5: 0de13879e261b97ec1ecb9537309eb92, url: "https://ndownloader.figshare.com/files/53361368"}
@@ -128,6 +137,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28702679.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar1015-Sfb1.v1.genome.fasta.gz, bytes: 92022886, md5: 8253d7a8cb12954aed474060346f6429, url: "https://ndownloader.figshare.com/files/53361395"}
       - {role: genes_gff3, name: Zmar1015-Sfb1.v1.gff3.gz, bytes: 4044877, md5: 6f81b8e95d82390f919be3b60a5bffe6, url: "https://ndownloader.figshare.com/files/53361383"}
@@ -142,6 +152,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28702679.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar1017-Elk1.v1.genome.fasta.gz, bytes: 91363240, md5: a21e51163022b7934709d3a82e650552, url: "https://ndownloader.figshare.com/files/53361473"}
       - {role: genes_gff3, name: Zmar1017-Elk1.v1.gff3.gz, bytes: 4554472, md5: 9a1cea9ff2c0a5bb2fbfc8a9430e2569, url: "https://ndownloader.figshare.com/files/53361467"}
@@ -156,6 +167,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28710650.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zpac1022-Sio2.v1.genome.fasta.gz, bytes: 56963703, md5: 2923981beb4d5155b4486b94af2c29aa, url: "https://ndownloader.figshare.com/files/53362073"}
       - {role: genes_gff3, name: Zpac1022-Sio2.v1.gff3.gz, bytes: 3497946, md5: 6c53ab611858661b41e820c45371c288, url: "https://ndownloader.figshare.com/files/53362064"}
@@ -170,6 +182,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28710650.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zpac1022-Sio1.v1.genome.fasta.gz, bytes: 100092157, md5: 4601052edd280cba6ef79cfe9ef66b83, url: "https://ndownloader.figshare.com/files/53362058"}
       - {role: genes_gff3, name: Zpac1022-Sio1.v1.gff3.gz, bytes: 6518204, md5: 5054b01bc098e20d4cedb8f1ac28b6cf, url: "https://ndownloader.figshare.com/files/53362046"}
@@ -184,6 +197,7 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28710710.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar912-Mar1.v1.hap1.genome.fasta.gz, bytes: 95359167, md5: 78e9d9ee5e48bbf889180ea653584853, url: "https://ndownloader.figshare.com/files/53362232"}
       - {role: genes_gff3, name: Zmar912-Mar1.v1.hap1.gff3.gz, bytes: 4355810, md5: 7ebb2d67a91190200e683a71643cc0b8, url: "https://ndownloader.figshare.com/files/53362205"}
@@ -198,14 +212,17 @@ assemblies:
     source: figshare
     doi: "10.6084/m9.figshare.28710710.v1"
     licence: "CC BY 4.0"
+    cite: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), and the Figshare DOI above"
     files:
       - {role: genome, name: Zmar912-Mar1.v1.hap2.genome.fasta.gz, bytes: 80551906, md5: 82c1a6454848c50ac1cbac9f5e27025f, url: "https://ndownloader.figshare.com/files/53362235"}
       - {role: genes_gff3, name: Zmar912-Mar1.v1.hap2.gff3.gz, bytes: 3977687, md5: 080c18b735ee1944d8f4efe462954a49, url: "https://ndownloader.figshare.com/files/53362208"}
 
   # Canadian BioGenome Project haplotype pair, NCBI, no annotation. Long reads
   # in PRJNA1247564 (British Columbia and Nova Scotia plants; which one was
-  # assembled is not checked).
+  # assembled is not checked). Released under the Canadian BioGenome Project
+  # Open Data Release Policy, which has not been read yet (docs/data_use.md).
   - assembly_id: "laZosMari18_p1.1"
+    data_policy: "Canadian BioGenome Project Open Data Release Policy: not read yet; assume genome-wide analyses may be reserved"
     ncbi_assembly_accession: "GCA_059996175.1"
     species: "Zostera marina"
     ncbi_taxid: 29655
@@ -215,6 +232,7 @@ assemblies:
     annotated: false
     source: ncbi
   - assembly_id: "laZosMari18_a1.1"
+    data_policy: "Canadian BioGenome Project Open Data Release Policy: not read yet; assume genome-wide analyses may be reserved"
     ncbi_assembly_accession: "GCA_059996145.1"
     species: "Zostera marina"
     ncbi_taxid: 29655

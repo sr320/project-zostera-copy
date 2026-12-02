@@ -12,8 +12,9 @@ assembly and the assembly_id otherwise. This step writes:
 * ``features/exons.bed`` BED6 per exon, de-duplicated
 * ``gene_info.tsv``      gene id, symbol, description, biotype, position
 
-plus the compressed originals and ``reference_provenance.json`` (sources,
-checksums, derivation rules). Every download is checked against the MD5 its
+plus the compressed originals, ``reference_provenance.json`` (sources,
+checksums, derivation rules) and ``DATA_USE.txt`` (the source's terms and the
+acknowledgment it asks for; docs/data_use.md). Every download is checked against the MD5 its
 host publishes before use.
 
 Three sources, named by ``source:`` in data/reference/genome_assemblies.yaml:
@@ -60,6 +61,7 @@ from zostera.net import get_text
 NCBI_GENOMES_BASE = "https://ftp.ncbi.nlm.nih.gov/genomes/all"
 TIMEOUT = 300
 PROVENANCE_NAME = "reference_provenance.json"
+DATA_USE_NAME = "DATA_USE.txt"
 BUNDLER_VERSION = "1.0.0"
 ASSEMBLIES = Path("data") / "reference" / "genome_assemblies.yaml"
 
@@ -407,6 +409,31 @@ def write_gene_info(rows: list[dict], path: Path) -> None:
             fh.write("\t".join(str(r[c]).replace("\t", " ") for c in GENE_INFO_COLUMNS) + "\n")
 
 
+def data_use_text(record: dict) -> str | None:
+    """The terms an assembly came under, for a notice kept beside the files; None when none are registered.
+
+    Bundles are copied to gannet's public web directory, so the notice says where the
+    data came from and what its source asks of anyone using it (docs/data_use.md).
+    """
+    terms = record.get("licence") or record.get("data_policy")
+    if not (terms or record.get("acknowledgment") or record.get("cite")):
+        return None
+    where = record.get("portal") or (f"https://doi.org/{record['doi']}" if record.get("doi") else None) \
+        or record.get("ncbi_assembly_accession")
+    lines = [f"{record['assembly_id']} ({record.get('species', 'species not registered')})",
+             "", "This is a copy. Get the data from its source and follow the source's terms.", "",
+             f"Source: {where}"]
+    if record.get("doi"):
+        lines.append(f"DOI: {record['doi']}")
+    if terms:
+        lines.append(f"Terms: {terms}")
+    if record.get("cite"):
+        lines.append(f"Cite: {record['cite']}")
+    if record.get("acknowledgment"):
+        lines += ["", "Acknowledgment to include in publications:", record["acknowledgment"]]
+    return "\n".join(lines) + "\n"
+
+
 # --- plan, fetch, check ----------------------------------------------------------
 
 def _plan_ncbi(record: dict, get_text) -> dict:
@@ -565,6 +592,12 @@ def fetch_bundle(repo: Path, assembly: str | None = None, *, dest: Path | None =
     (dest / "chrom.sizes").write_text("".join(f"{c}\t{n}\n" for c, n in sizes))
     files.append({"file": "chrom.sizes", "sha256": sha256_file(dest / "chrom.sizes"), "derived_from": "genomic.fna"})
 
+    notice = data_use_text(record)
+    if notice is not None:
+        (dest / DATA_USE_NAME).write_text(notice)
+        files.append({"file": DATA_USE_NAME, "sha256": sha256_file(dest / DATA_USE_NAME),
+                      "derived_from": str(ASSEMBLIES)})
+
     feature_counts, header, annotation_format = {}, {}, None
     if annotated(record):
         annotation_format = "gtf" if source == "ncbi" else "gff3"
@@ -597,6 +630,8 @@ def fetch_bundle(repo: Path, assembly: str | None = None, *, dest: Path | None =
         "ncbi_assembly_accession": record.get("ncbi_assembly_accession"),
         "doi": record.get("doi"),
         "licence": record.get("licence") or record.get("data_policy"),
+        "acknowledgment": record.get("acknowledgment"),
+        "cite": record.get("cite"),
         "annotated": annotated(record),
         "annotation_format": annotation_format,
         "registered_annotation_release": record.get("annotation_release"),

@@ -30,6 +30,8 @@ projects:
     note: v1/v2 reference clone; 16 runs, 192 GB
 
   # JGI range-wide panel: 201 single-plant BioProjects, 299 runs, 1,956 GB.
+  # Sequenced at JGI: its acknowledgment is owed in any publication
+  # (docs/data_use.md).
   # One entry per plant, grouped by site.
   # SD: USA: California (11)
   - {accession: PRJNA456321, note: SD601}
@@ -281,4 +283,4 @@ exclude_runs: {}
 
 # Not mirrored: RAD and 2b-RAD (PRJNA1043091, PRJEB108797, PRJNA1073956),
 # bisulfite (PRJNA933356, PRJNA943356, PRJNA943354), RNA-seq, single-plant
-# genome skims, and other species (Z. japonica: PLAN.md section 7).
+# genome skims, and other species (Z. japonica: PLAN.md section 8).
