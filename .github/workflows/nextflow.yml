@@ -37,4 +37,7 @@ jobs:
           test -f results/test/align/alignments/PRJTEST/S1/S1.TEST.cram
           test -f results/test/align/depth/PRJTEST/S2/S2.TEST.genes.q20.regions.bed.gz
           test -f results/test/align/alignments/PRJTEST/S3/qc/S3.TEST.idxstats.txt
+          # stub depth is 100x, so every plant gets the test profile's 15x and 10x copies
+          test -f results/test/align/alignments/PRJTEST/S1/S1.TEST.ds15.cram
+          test -f results/test/align/alignments/PRJTEST/S3/qc/S3.TEST.ds10.json
           ls results/test/align/runs/*/run_manifest.json

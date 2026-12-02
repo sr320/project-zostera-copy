@@ -8,10 +8,12 @@
  *     -> MERGE_MARKDUP per sample (all runs; CRAM)
  *     -> SAMPLE_STATS (samtools stats, flagstat, idxstats: reads per sequence, so organelle share)
  *     -> MOSDEPTH at each depth_mapq (windows of window_size, and genes if annotated)
+ *     -> NUCLEAR_DEPTH (median MAPQ 0 window depth off the organelles)
+ *     -> DOWNSAMPLE to downsample_to above downsample_above, and to each downsample_ladder depth
  *     -> RUN_MANIFEST
  *
  * Published under params.outdir with gannet's layout, ready to rsync there:
- *   alignments/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.cram(.crai), qc/
+ *   alignments/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.cram(.crai), .ds<X>.cram(.crai), qc/
  *   depth/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.{w<W>,genes}.q<MAPQ>.regions.bed.gz
  *   runs/<run name>/run_manifest.json, samplesheet.tsv
  *
@@ -27,7 +29,7 @@
 
 nextflow.enable.dsl = 2
 
-include { FASTP; BWAMEM2_MEM; MERGE_MARKDUP; SAMPLE_STATS; MOSDEPTH } from '../../modules/align.nf'
+include { FASTP; BWAMEM2_MEM; MERGE_MARKDUP; SAMPLE_STATS; MOSDEPTH; NUCLEAR_DEPTH; DOWNSAMPLE } from '../../modules/align.nf'
 
 // The sample sheet, checked whole before anything runs.
 def readSheet(path) {
@@ -88,6 +90,23 @@ def checkIndex(String bundle, String fastaName) {
     return index
 }
 
+// Downsampling depths, as a list of whole numbers ("30,15,8" or [30, 15, 8]).
+def ladder() {
+    def l = params.downsample_ladder
+    if (!l) return []
+    return (l instanceof List ? l : l.toString().split(',') as List).collect { it.toString().trim() as int }
+}
+
+// The depths one plant is downsampled to, from its measured nuclear depth:
+// downsample_to if it is above downsample_above (the population CRAM), and
+// each ladder depth below its own (the validation series). Deepest first.
+def downsampleTargets(double depth) {
+    def out = []
+    if (params.downsample_to && depth > (params.downsample_above as double)) out << (params.downsample_to as int)
+    ladder().each { t -> if (depth > t) out << t }
+    return out.unique().sort().reverse()
+}
+
 // Tool versions, parameters and the sample sheet, written by Nextflow itself.
 process RUN_MANIFEST {
     publishDir "${params.outdir}/runs/${workflow.runName}", mode: params.publish_mode
@@ -118,6 +137,12 @@ workflow {
     def index  = checkIndex(bundle, fastaName)
     def genesBed = file("${bundle}/features/genes.bed")
     def genes  = genesBed.exists() ? genesBed : file("${projectDir}/../../assets/NO_FILE")
+    def orgBed = file("${bundle}/features/organelles.bed")
+    def organelles = orgBed.exists() ? orgBed : file("${projectDir}/../../assets/NO_FILE")
+    def downsampling = params.downsample_to || ladder()
+    if (downsampling && !((params.depth_mapq as List).collect { it as int }.contains(0))) {
+        error "downsampling reads the MAPQ 0 depth track: keep 0 in depth_mapq"
+    }
 
     def rows   = readSheet(params.samplesheet)
     def nRuns  = rows.countBy { it.sample_id }
@@ -161,6 +186,25 @@ workflow {
     depth_in = MERGE_MARKDUP.out.cram.combine(Channel.fromList(params.depth_mapq as List))
     MOSDEPTH(depth_in, fasta, fai, genes)
 
+    // Downsampling (PLAN.md 3.3): each plant's measured nuclear depth decides
+    // which copies it gets; most plants get none.
+    q0_ch = MOSDEPTH.out.depth
+        .map { meta, regions, txt ->
+            def rs = regions instanceof List ? regions : [regions]
+            tuple(meta, rs.find { it.name.endsWith(".w${params.window_size}.q0.regions.bed.gz") })
+        }
+        .filter { downsampling && it[1] != null }
+    NUCLEAR_DEPTH(q0_ch, organelles)
+    ds_in = NUCLEAR_DEPTH.out.depth
+        .map { meta, txt -> tuple(meta.sample_id, txt.text.trim() as double) }
+        .join(MERGE_MARKDUP.out.cram.map { meta, cram, crai -> tuple(meta.sample_id, meta, cram, crai) })
+        .flatMap { sid, depth, meta, cram, crai ->
+            def targets = downsampleTargets(depth)
+            log.info "${sid}: nuclear depth ${depth}x -> ${targets ? targets.collect { "${it}x" }.join(', ') : 'no downsampling'}"
+            targets.collect { t -> tuple(meta + [nuclear_depth: depth], cram, crai, t) }
+        }
+    DOWNSAMPLE(ds_in, fasta, fai)
+
     versions = FASTP.out.versions.first()
         .mix(BWAMEM2_MEM.out.versions.first(), MOSDEPTH.out.versions.first())
         .map { it.text }
@@ -172,6 +216,8 @@ workflow {
         fastq_source: params.fastq_source, runs: rows.size(), samples: nRuns.size(),
         chunk_reads: params.chunk_reads, fastp_args: params.fastp_args, bwamem2_args: params.bwamem2_args,
         window_size: params.window_size, depth_mapq: params.depth_mapq, genes_bed: genesBed.exists(),
+        downsample_above: params.downsample_above, downsample_to: params.downsample_to,
+        downsample_ladder: ladder(), downsample_seed: params.downsample_seed,
         profile: workflow.profile, nextflow_version: nextflow.version.toString(), run_name: workflow.runName,
         commit: workflow.commitId ?: gitCommit(), session: workflow.sessionId.toString(), stub: workflow.stubRun,
     ])

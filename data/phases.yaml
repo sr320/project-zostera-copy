@@ -13,7 +13,7 @@ phases:
   - id: "1"
     title: Pilot
     status: in_progress
-    note: Reference and align workflows vendored from herring 2026-12-01 and run on simulated reads; v3.1's organelle scaffolds marked. Per-plant QC (`zostera qc`) and herring's copy number step added and tested on simulated reads. Next, one plant (JS201) on raven, then ~40 plants spanning every study, then one small study through the Hyak rolling window.
+    note: Reference and align workflows vendored from herring 2026-12-01 and run on simulated reads; v3.1's organelle scaffolds marked. Per-plant QC (`zostera qc`) and herring's copy number step added and tested on simulated reads, and downsampling to 40x (plus a validation ladder) in the align workflow. Next, one plant (JS201) on raven, then ~40 plants spanning every study, then one small study through the Hyak rolling window.
   - id: "2"
     title: Validation
     status: not_started

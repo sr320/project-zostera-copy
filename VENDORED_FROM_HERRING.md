@@ -41,6 +41,7 @@ variables). Other changes:
 | `src/zostera/copynumber.py`, `src/zostera/cli.py` (`zostera copynumber`) | `src/herring/copynumber.py`, `src/herring/cli.py` | `4267ba9` | 500 bp windows and a 201-window regional GC span (about 100 kb); sequences in `features/organelles.bed` masked; sequence lengths from `genomic.fna.fai` when there is no `chrom.sizes`; a clear error when no window passes the mask; `--min-chrom-len`; the assembly named as the align workflow names files (`bundle_name`, or the `--reference-dir` folder) |
 | `tests/test_copynumber.py` | same path | `4267ba9` | 500 bp windows; an organelle scaffold that must be masked; simulated gene depth is the mean over the gene's windows, as mosdepth reports it (herring's fixture took the first window's GC only, and passed by luck of the random draw) |
 | `docs/copynumber.md` | same path | `4267ba9` | Rewritten for eelgrass; herring's results kept as what to check for |
+| `modules/align.nf` (`NUCLEAR_DEPTH`, `DOWNSAMPLE`), `workflows/align/` downsampling | none | | New: plants above 60x measured nuclear depth get a 40x CRAM, and an optional ladder of depths for validation |
 | `src/zostera/alignqc.py`, `src/zostera/cli.py` (`zostera qc`), `tests/test_alignqc.py`, `docs/qc.md` | none | | New: one row per plant from fastp, flagstat, stats, markdup, idxstats and mosdepth, with the organelle share and plant metadata |
 | `pyproject.toml` | same path | `4267ba9` | numpy back, for copy number |
 
