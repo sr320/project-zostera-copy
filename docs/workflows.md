@@ -353,16 +353,24 @@ for bp in $(tail -n +2 samplesheets/klone-batch1.tsv | cut -f3 | sort -u); do zo
 
 ### Results to gannet, then clear
 
-Klone can read gannet but has no key to write to it. Until it has one, pull
-the results to raven and upload from there, in a shell that will prompt for
-klone's Duo:
+Upload straight from klone, as a job: gannet refuses SSH from klone's login
+nodes (the connection closes before key exchange), but accepts it from compute
+nodes with the `klone_to_gannet` key that `~/.ssh/config` on klone names for
+`gannet` (checked 2026-12-09). Routing through raven or a desktop is slower and
+stalled for batch 1.
+
+`zostera qc` on klone writes a table of this batch's plants only, and
+`qc/alignment_qc.<ASSEMBLY>.tsv` on gannet holds every plant so far: add
+gannet's rows to klone's table before uploading, or the upload replaces them.
+The copy number cohort files are per BioProject, and each JGI plant is its own,
+so they do not collide.
 
 ```bash
-rsync -av klone.hyak.uw.edu:/gscratch/srlab/sr320/zostera/results/ /home/shared/8TB_HDD_03/sr320/zostera/results/
+sbatch -A coenv -p compute -c 2 --mem 4G -t 8:00:00 -J zostera-upload -o zostera-upload-%j.log --wrap "cd /gscratch/srlab/$USER/zostera/results && rsync -a --partial --timeout=600 alignments depth runs qc copynumber gannet:/volume1/v1_web/project-zostera-copy/"
 ```
 
-then step 7 on raven. Once gannet has them, on klone remove the batch's work
-directory and results:
+Check the files and sizes on gannet against klone. Once gannet has them, on
+klone remove the batch's work directory and results:
 
 ```bash
 rm -rf /gscratch/srlab/$USER/zostera/work /gscratch/srlab/$USER/zostera/results
