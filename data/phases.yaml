@@ -13,7 +13,7 @@ phases:
   - id: "1"
     title: Pilot
     status: in_progress
-    note: Reference and align workflows vendored from herring 2026-12-01 and run on simulated reads; v3.1's organelle scaffolds marked. Per-plant QC (`zostera qc`) and herring's copy number step added and tested on simulated reads, and downsampling to 40x (plus a validation ladder) in the align workflow. JS201 aligned on raven 2026-12-01 (1 h 24 min, 28.6 CPU hours; copy number fits, BUSCO 95.8 % within 1.5-2.5); nuclear depth now measured on callable windows after it. Next, ~40 plants spanning every study, then one small study through the Hyak rolling window.
+    note: Reference and align workflows vendored from herring 2026-12-01 and run on simulated reads; v3.1's organelle scaffolds marked. Per-plant QC (`zostera qc`) and herring's copy number step added and tested on simulated reads, and downsampling to 40x (plus a validation ladder) in the align workflow. JS201 aligned on raven 2026-12-01 (1 h 24 min, 28.6 CPU hours; copy number fits, BUSCO 95.8 % within 1.5-2.5); nuclear depth now measured on callable windows after it. klone set up 2026-12-02 (docs/workflows.md, "On klone"); repo and conda env on /gscratch/srlab, seven images pulled, reference bundle fetched from gannet and verified; head job script (bin/klone-head.sbatch) and `zostera samplesheet --skip-aligned` ready; first batch (ten JGI plants) not yet run, and the rolling window not built (batches of ~10 plants until it is). Next, ~40 plants spanning every study, then one small study through the Hyak rolling window.
   - id: "2"
     title: Validation
     status: not_started
