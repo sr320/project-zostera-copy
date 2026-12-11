@@ -197,7 +197,8 @@ def fetch_reference_cmd(assembly, dest, plan_only, check_only):
 @main.command("build-dashboard")
 @click.option("--out", default=None, type=click.Path(dir_okay=False), help="Default: site/data.json.")
 @click.option("--no-ena", is_flag=True, help="Do not ask ENA for each project's FASTQ sizes.")
-@click.option("--no-mirror", is_flag=True, help="Do not read the gannet mirror ledgers.")
+@click.option("--no-mirror", is_flag=True,
+              help="Do not read gannet: neither the mirror ledgers nor the QC and copy number tables.")
 @click.option("--jobs", default=8, show_default=True, help="ENA and gannet requests at once.")
 @click.option("--remote", default="origin", show_default=True)
 def build_dashboard_cmd(out, no_ena, no_mirror, jobs, remote):
@@ -205,7 +206,7 @@ def build_dashboard_cmd(out, no_ena, no_mirror, jobs, remote):
     import urllib.error
     from concurrent.futures import ThreadPoolExecutor
 
-    from zostera.dashboard import build, write
+    from zostera.dashboard import build, results_summary, write
     from zostera.ena import ENAError
     from zostera.mirror import (
         LEDGER_NAME,
@@ -251,11 +252,62 @@ def build_dashboard_cmd(out, no_ena, no_mirror, jobs, remote):
             else:
                 click.echo(click.style(f"gannet mirror unreadable: {bad}", fg="yellow"), err=True)
 
-    data = build(repo, wanted=wanted, ledgers=ledgers, repo_url=_repo_url(repo, remote), url_base=base)
+    results = _dashboard_results(repo, base, jobs) if base and not no_mirror else None
+    if results is not None:
+        results = results_summary(*results)
+    data = build(repo, wanted=wanted, ledgers=ledgers, repo_url=_repo_url(repo, remote), url_base=base,
+                 results=results)
     path = write(data, Path(out) if out else repo / "site" / "data.json")
     t = data["totals"]
     click.echo(f"Wrote {path}: {t['projects']} projects, {t['runs']} runs, {t['gb_planned']} GB planned, "
-               f"{t['mirrored_gb']} GB on gannet ({t['projects_complete']} complete)")
+               f"{t['mirrored_gb']} GB on gannet ({t['projects_complete']} complete), "
+               f"{t['plants_aligned']} plants aligned")
+
+
+def _dashboard_results(repo: Path, base: str, jobs: int) -> tuple[list, list, str] | None:
+    """Gannet's QC table, every copy number QC row of the BioProjects in it, and the
+    table's URL; None (with a warning) when the QC table cannot be read. A BioProject
+    whose copy number table is missing just has no fit."""
+    import csv
+    import io
+    import urllib.error
+    from concurrent.futures import ThreadPoolExecutor
+
+    from zostera.net import get_text
+    from zostera.reference import ReferenceError, bundle_name, resolve_assembly
+
+    def tsv(text: str) -> list[dict]:
+        return list(csv.DictReader(io.StringIO(text), delimiter="\t"))
+
+    try:
+        asm = bundle_name(resolve_assembly(repo))
+    except (ReferenceError, OSError, KeyError) as exc:
+        click.echo(click.style(f"results not read: {exc}", fg="yellow"), err=True)
+        return None
+    root = base.rstrip("/")
+    qc_url = f"{root}/qc/alignment_qc.{asm}.tsv"
+    try:
+        qc = tsv(get_text(qc_url))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return [], [], qc_url
+        click.echo(click.style(f"gannet QC table unreadable: {exc}", fg="yellow"), err=True)
+        return None
+    except (urllib.error.URLError, OSError) as exc:
+        click.echo(click.style(f"gannet QC table unreadable: {exc}", fg="yellow"), err=True)
+        return None
+
+    def cn(bp: str) -> list[dict]:
+        try:
+            return tsv(get_text(f"{root}/copynumber/{bp}/{bp}.{asm}.cn_qc.tsv"))
+        except (urllib.error.URLError, OSError) as exc:
+            click.echo(click.style(f"no copy number table for {bp}: {exc}", fg="yellow"), err=True)
+            return []
+
+    bps = sorted({r.get("bioproject") for r in qc} - {None, ""})
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        cn_rows = [row for part in pool.map(cn, bps) for row in part]
+    return qc, cn_rows, qc_url
 
 
 def _repo_url(repo: Path, remote: str) -> str:
