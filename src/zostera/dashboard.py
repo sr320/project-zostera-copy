@@ -9,6 +9,8 @@ on the page is typed in; it is assembled from:
                                            country and coordinates of every run
 * ENA's read-run report (live)             FASTQ files and bytes each project will need
 * raw/<ACCESSION>/mirror_manifest.tsv      what is mirrored on gannet (data_host.yaml url_base)
+* qc/alignment_qc.<ASM>.tsv and            per plant aligned so far: alignment QC and the
+  copynumber/<BP>/<BP>.<ASM>.cn_qc.tsv     copy number fit, both on gannet
 
 Changes from herring: three taxa instead of two herring species; the 201
 single-plant BioProjects of JGI's range-wide panel are rolled into one row, with
@@ -216,18 +218,62 @@ def _row(acc: str, note: str, inv: dict, files: list[dict] | None, m: dict | Non
     }
 
 
+RESULT_TIER = "q20"   # copy number tier shown: MAPQ >= 20, the one `zostera copynumber` reports
+
+
+def _num(v: str | None, scale: float = 1.0, digits: int = 2) -> float | None:
+    try:
+        return round(float(v) * scale, digits)
+    except (TypeError, ValueError):
+        return None
+
+
+def results_summary(qc_rows: list[dict] | None, cn_rows: list[dict] | None,
+                    qc_url: str | None = None) -> dict | None:
+    """Per plant, its alignment QC (gannet's qc/alignment_qc table) and copy number fit
+    (the RESULT_TIER rows of each BioProject's cn_qc table). None if gannet's QC table
+    could not be read; a plant without a fit has None in the copy number fields."""
+    if qc_rows is None:
+        return None
+    cn = {r["sample"]: r for r in (cn_rows or []) if r.get("tier") == RESULT_TIER}
+    plants = []
+    for r in qc_rows:
+        c = cn.get(r["sample_id"], {})
+        plants.append({
+            "sample_id": r["sample_id"], "bioproject": r.get("bioproject", ""),
+            "site": r.get("site", ""), "site_name": r.get("site_name", ""),
+            "country": r.get("country", ""), "region": r.get("region", ""),
+            "nuclear_depth": _num(r.get("nuclear_depth_q0"), digits=1),
+            "mapped_pct": _num(r.get("mapped_pct"), digits=1),
+            "duplication_pct": _num(r.get("duplication_pct"), digits=1),
+            "downsampled_to": r.get("downsampled_to") or "",
+            "flags": [f for f in (r.get("flags") or "").split(";") if f],
+            "genome_median_cn": _num(c.get("genome_median_cn"), digits=3),
+            "genome_cn_mad": _num(c.get("genome_cn_mad"), digits=3),
+            "busco_pct": _num(c.get("busco_frac_cn_1.5_2.5"), 100, 1),
+        })
+    order = [c for c, _, _ in COASTS]
+    plants.sort(key=lambda p: (order.index(p["region"]) if p["region"] in order else len(order),
+                               p["site"], p["sample_id"]))
+    return {"tier": RESULT_TIER, "qc_url": qc_url, "plants": plants,
+            "flagged": sum(bool(p["flags"]) for p in plants),
+            "with_cn": sum(p["genome_median_cn"] is not None for p in plants)}
+
+
 def _git(repo: Path, *args: str) -> str:
     proc = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
     return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
 def build(repo: Path, *, wanted: dict[str, list[dict] | None], ledgers: dict[str, dict] | None,
-          repo_url: str, url_base: str | None, now: datetime | None = None) -> dict:
+          repo_url: str, url_base: str | None, now: datetime | None = None,
+          results: dict | None = None) -> dict:
     """The dashboard's data.
 
     `wanted`: per accession, the files the mirror wants (from ENA), or None if ENA
     could not be read. `ledgers`: per accession, the gannet ledger ({} when there is
-    none yet); None for the whole dict when gannet could not be read.
+    none yet); None for the whole dict when gannet could not be read. `results`:
+    results_summary() of gannet's QC and copy number tables, None if not read.
     """
     repo = Path(repo)
     cfg = load_mirror_config(repo)
@@ -276,6 +322,7 @@ def build(repo: Path, *, wanted: dict[str, list[dict] | None], ledgers: dict[str
         + sum(m["state"] == "complete" for m in members),
         "countries": len({_country(r) for r in runs} - {""}),
         "phases_done": sum(ph.get("status") == "done" for ph in phases),
+        "plants_aligned": len(results["plants"]) if results else 0,
     }
     return {
         "generated_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
@@ -286,6 +333,7 @@ def build(repo: Path, *, wanted: dict[str, list[dict] | None], ledgers: dict[str
         "phases": phases,
         "projects": projects,
         "space": sites_by_coast(runs),
+        "results": results,
         "totals": totals,
     }
 

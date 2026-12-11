@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from zostera.cli import main
-from zostera.dashboard import build, coast, mirror_summary, sites_by_coast
+from zostera.dashboard import build, coast, mirror_summary, results_summary, sites_by_coast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADER = ["run_accession", "study_accession", "sample_accession", "scientific_name", "library_strategy",
@@ -153,3 +153,39 @@ def test_cli_offline(repo, tmp_path, monkeypatch):
     assert res.exit_code == 0, res.output
     data = json.loads(out.read_text())
     assert data["totals"]["projects"] == 5 and not data["mirror_available"]
+
+
+def _qc(sample, bp, region, site, flags="", depth="40.1"):
+    return {"sample_id": sample, "bioproject": bp, "site": site, "site_name": "Somewhere", "country": "USA",
+            "region": region, "nuclear_depth_q0": depth, "mapped_pct": "98.123", "duplication_pct": "3.456",
+            "downsampled_to": "", "flags": flags}
+
+
+def _cn(sample, tier, median, busco):
+    return {"sample": sample, "tier": tier, "genome_median_cn": median, "genome_cn_mad": "0.18",
+            "busco_frac_cn_1.5_2.5": busco}
+
+
+def test_results_join_qc_and_q20_copy_number_by_plant():
+    qc = [_qc("SD608", "P2", "NE Pacific", "SD", flags="low_mapping"),
+          _qc("ZM1", "P3", "NE Atlantic, Baltic, Mediterranean", "ZM"),
+          _qc("BB501", "P1", "NE Pacific", "BB", depth="NA")]
+    cn = [_cn("BB501", "q0", "1.99", "0.90"), _cn("BB501", "q20", "1.937", "0.9811"),
+          _cn("SD608", "q20", "1.92", "0.95")]
+    r = results_summary(qc, cn, qc_url="https://g/qc.tsv")
+    assert [p["sample_id"] for p in r["plants"]] == ["BB501", "SD608", "ZM1"]   # by coastline, site, plant
+    bb = r["plants"][0]
+    assert bb["genome_median_cn"] == 1.937 and bb["busco_pct"] == 98.1 and bb["nuclear_depth"] is None
+    assert bb["mapped_pct"] == 98.1 and bb["flags"] == []
+    assert r["plants"][1]["flags"] == ["low_mapping"]
+    assert r["plants"][2]["genome_median_cn"] is None                         # no fit yet
+    assert (r["flagged"], r["with_cn"], r["qc_url"], r["tier"]) == (1, 2, "https://g/qc.tsv", "q20")
+    assert results_summary(None, cn) is None
+
+
+def test_build_carries_results(repo):
+    res = results_summary([_qc("BB501", "P1", "NE Pacific", "BB")], [])
+    data = build(repo, wanted=WANTED, ledgers=None, repo_url="u", url_base=None, now=NOW, results=res)
+    assert data["results"] is res and data["totals"]["plants_aligned"] == 1
+    data = build(repo, wanted=WANTED, ledgers=None, repo_url="u", url_base=None, now=NOW)
+    assert data["results"] is None and data["totals"]["plants_aligned"] == 0

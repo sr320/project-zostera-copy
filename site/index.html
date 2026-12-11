@@ -144,6 +144,11 @@
     font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: none;
   }
   .tip b { display: block; margin-bottom: 2px; }
+  .flag { font-size: 12px; color: var(--text-primary); background: var(--track); border-radius: 4px; padding: 1px 6px; margin-right: 4px; }
+  tr.group td { background: var(--surface-0); font-size: 12px; font-weight: 600; color: var(--text-secondary); padding-top: 8px; padding-bottom: 8px; }
+  #results td.warnrow { font-weight: 600; }
+  .tall { max-height: 520px; overflow-y: auto; }
+  .tall thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
   footer { margin-top: 40px; font-size: 13px; color: var(--text-muted); }
 </style>
 </head>
@@ -163,6 +168,22 @@
     <h2 id="h-phases">Phases</h2>
     <p class="lede">From the plan. Phases 1 and 2 gate the rest: the truth set decides which structural variants short reads can call, and at what depth.</p>
     <div class="phases" id="phases"></div>
+  </section>
+
+  <section aria-labelledby="h-results">
+    <h2 id="h-results">Plants aligned so far</h2>
+    <p class="lede" id="results-lede">Read from gannet on every rebuild: each plant's alignment QC, and its genome-wide copy number fit at MAPQ ≥ 20. A diploid should sit near 2; BUSCO genes, single-copy by definition, should mostly fall between 1.5 and 2.5.</p>
+    <div class="card scroll tall">
+      <table id="results">
+        <thead>
+          <tr>
+            <th>Plant</th><th>Site</th><th class="num">Nuclear depth</th><th class="num">Mapped</th><th class="num">Duplicates</th>
+            <th class="num">Genome median CN</th><th class="num">BUSCO in 1.5–2.5</th><th>Flags</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </section>
 
   <section aria-labelledby="h-projects">
@@ -225,6 +246,7 @@
   const warns = [];
   if (!data.ena_available) warns.push("ENA could not be read for every project; some FASTQ sizes are missing.");
   if (!data.mirror_available) warns.push("The gannet mirror could not be read; the On gannet column is empty.");
+  if (!data.results) warns.push("Gannet's QC table could not be read; no per-plant results are shown.");
   if (warns.length) { $("warn").hidden = false; $("warn").textContent = warns.join(" "); }
 
   // --- Tiles
@@ -236,6 +258,7 @@
     { label: "BioProjects", value: fmt(t.projects), sub: `${fmt(t.countries)} countries, as deposited` },
     { label: "FASTQ to mirror", value: `${fmt(t.gb_planned / 1000, 1)} TB`, sub: `${fmt(t.files_planned)} files${t.planned_complete ? "" : " (incomplete)"}` },
     { label: "On gannet", value: `${fmt(pct, pct && pct < 10 ? 1 : 0)}%`, sub: `${fmt(t.mirrored_gb, 1)} GB · ${fmt(t.projects_complete)} of ${fmt(t.projects)} projects complete` },
+    { label: "Plants aligned", value: data.results ? fmt(data.results.plants.length) : "—", sub: data.results ? `of ${fmt(t.plants)} · ${fmt(data.results.with_cn)} with copy number · ${fmt(data.results.flagged)} flagged` : "gannet QC table not read" },
     { label: "Phases done", value: `${fmt(t.phases_done)} of ${fmt(data.phases.length)}`, sub: current.length ? `now: ${esc(current.join(", "))}` : "" },
   ];
   $("tiles").innerHTML = tiles.map((x) => `<div class="card tile"><div class="label">${esc(x.label)}</div>` +
@@ -247,6 +270,36 @@
       <div class="top"><span class="num">${esc(p.id)}</span><h3>${esc(p.title)}</h3></div>
       <div class="status"><span class="dot" aria-hidden="true"></span>${esc(statusWord[p.status] || p.status)}</div>
       ${p.note ? `<p>${esc(p.note)}</p>` : ""}</article>`).join("");
+
+  // --- Results: one row per plant, grouped by coastline
+  const res = data.results;
+  const rbody = $("results").querySelector("tbody");
+  if (!res) {
+    rbody.innerHTML = `<tr><td colspan="8" class="muted">Gannet's QC table could not be read.</td></tr>`;
+  } else if (!res.plants.length) {
+    rbody.innerHTML = `<tr><td colspan="8" class="muted">No plant aligned yet.</td></tr>`;
+  } else {
+    let lastRegion = null, html = "";
+    for (const p of res.plants) {
+      if (p.region !== lastRegion) {
+        const n = res.plants.filter((q) => q.region === p.region).length;
+        html += `<tr class="group"><td colspan="8">${esc(p.region || "No coastline given")} · ${fmt(n)} plant${n === 1 ? "" : "s"}</td></tr>`;
+        lastRegion = p.region;
+      }
+      const flags = p.flags.length ? p.flags.map((f) => `<span class="flag">${esc(f.replace(/_/g, " "))}</span>`).join("") : `<span class="muted">none</span>`;
+      const ds = p.downsampled_to ? ` <span class="muted" title="downsampled">→ ${esc(p.downsampled_to)}x</span>` : "";
+      html += `<tr><td class="acc${p.flags.length ? " warnrow" : ""}">${esc(p.sample_id)}</td>` +
+        `<td class="where">${esc(p.site_name || p.site)}${p.country ? `, ${esc(p.country)}` : ""} <span class="muted">(${esc(p.site)})</span></td>` +
+        `<td class="num">${fmt(p.nuclear_depth, 1)}x${ds}</td>` +
+        `<td class="num">${fmt(p.mapped_pct, 1)}%</td>` +
+        `<td class="num">${fmt(p.duplication_pct, 1)}%</td>` +
+        `<td class="num">${fmt(p.genome_median_cn, 2)}</td>` +
+        `<td class="num">${p.busco_pct == null ? "—" : fmt(p.busco_pct, 1) + "%"}</td>` +
+        `<td>${flags}</td></tr>`;
+    }
+    rbody.innerHTML = html;
+    if (res.qc_url) $("results-lede").innerHTML += ` <a href="${esc(res.qc_url)}">Full QC table on gannet</a>.`;
+  }
 
   // --- Projects
   const stateWord = { complete: "✓ complete", mirroring: "mirroring", waiting: "waiting" };
