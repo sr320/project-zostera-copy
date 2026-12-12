@@ -33,6 +33,17 @@ SAMPLES = Path("metadata") / "samples.tsv"
 GENOME_BP = 260_500_000   # Zmarina_668_v3.1; depth columns are nominal (bases / this)
 MIN_RUN_BASES = 1_000_000   # a run registered with fewer bases holds no usable reads
 
+# Runs that are not short-insert resequencing, with the reason; kept in the table
+# but marked include = no. ENA's library records for the v1 reference clone
+# (PRJNA41721) give these a nominal insert of 4,000 bp: mate-pair libraries made
+# for the assembly. 8692's only run aligned with 2.2 kb inserts, 66 % duplicates
+# and 2.7x nuclear depth (klone batch 7, 2026-12-11).
+UNUSABLE_RUNS = {
+    "SRR351324": "mate-pair library (ENA nominal insert 4,000 bp)",
+    "SRR394067": "mate-pair library (ENA nominal insert 4,000 bp)",
+    "SRR394068": "mate-pair library (ENA nominal insert 4,000 bp)",
+}
+
 COLUMNS = [
     "sample_id", "sample_accession", "bioproject", "run_accession", "dataset", "role",
     "species", "tax_id", "sample_alias", "site", "site_name", "source_group", "country",
@@ -360,6 +371,9 @@ def build_rows(runs: list[dict], biosamples: dict[str, dict[str, str]]) -> list[
         if int(r["base_count"] or 0) < MIN_RUN_BASES:
             row["include"] = "no"
             row["exclude_reason"] = f"run registered with {int(r['base_count'] or 0):,} bases"
+        elif r["run_accession"] in UNUSABLE_RUNS:
+            row["include"] = "no"
+            row["exclude_reason"] = UNUSABLE_RUNS[r["run_accession"]]
         row.update({k: c[k] for k in ("dataset", "role", "site", "site_name", "source_group", "country", "region",
                                       "lat", "lon", "tidal_position", "expected_genet", "notes")})
         rows.append(row)
