@@ -102,6 +102,14 @@ def test_build_rows_bodega_tomales_and_norway():
     assert set(a) == set(S.COLUMNS)
 
 
+def test_build_rows_marks_unusable_runs():
+    bio = S.parse_ncbi_biosamples(NCBI_XML)
+    run = next(iter(S.UNUSABLE_RUNS))
+    kept, dropped = S.build_rows([_run("SRR1", "SAMN1", "PRJNA887384"), _run(run, "SAMN1", "PRJNA887384")], bio)
+    assert kept["include"] == "yes"
+    assert dropped["include"] == "no" and dropped["exclude_reason"] == S.UNUSABLE_RUNS[run]
+
+
 def test_build_rows_needs_every_biosample():
     with pytest.raises(S.SamplesError, match="no BioSample record"):
         S.build_rows([_run("SRR1", "SAMN404", "PRJNA887384")], {})
@@ -136,7 +144,7 @@ def test_committed_table_lists_every_mirrored_run_once():
 def test_mirror_takes_exactly_the_included_runs():
     rows = _committed()
     dropped = [r for r in rows if r["include"] != "yes"]
-    assert [r["run_accession"] for r in dropped] == ["SRR21814109"]   # 6,300 bases
+    assert sorted(r["run_accession"] for r in dropped) == sorted(["SRR21814109", *S.UNUSABLE_RUNS])
     assert all(r["exclude_reason"] for r in dropped)
     keep = included_runs(REPO, "PRJNA887384")
     assert len(keep) == 239 and "SRR21814109" not in keep
