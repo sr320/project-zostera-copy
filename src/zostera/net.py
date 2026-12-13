@@ -30,18 +30,24 @@ def _transient(exc: Exception) -> bool:
     return isinstance(exc, (urllib.error.URLError, HTTPException, OSError))
 
 
-def get_text(url: str, *, timeout: float = TIMEOUT, backoff: list[float] = BACKOFF,
-             sleep=time.sleep, opener=urllib.request.urlopen) -> str:
-    """The body of `url` as UTF-8 text, tried len(backoff) + 1 times."""
+def get_bytes(url: str, *, timeout: float = TIMEOUT, backoff: list[float] = BACKOFF,
+              sleep=time.sleep, opener=urllib.request.urlopen) -> bytes:
+    """The body of `url`, tried len(backoff) + 1 times."""
     for attempt in range(len(backoff) + 1):
         try:
-            with opener(url, timeout=timeout) as fh:  # noqa: S310 - fixed EBI / NCBI hosts
-                return fh.read().decode("utf-8")
+            with opener(url, timeout=timeout) as fh:  # noqa: S310 - fixed EBI / NCBI / gannet hosts
+                return fh.read()
         except (urllib.error.URLError, HTTPException, OSError) as exc:
             if not _transient(exc) or attempt == len(backoff):
                 raise
             sleep(backoff[attempt])
     raise AssertionError("unreachable")
+
+
+def get_text(url: str, *, timeout: float = TIMEOUT, backoff: list[float] = BACKOFF,
+             sleep=time.sleep, opener=urllib.request.urlopen) -> str:
+    """The body of `url` as UTF-8 text, tried len(backoff) + 1 times."""
+    return get_bytes(url, timeout=timeout, backoff=backoff, sleep=sleep, opener=opener).decode("utf-8")
 
 
 def url_exists(url: str, *, timeout: float = TIMEOUT, backoff: list[float] = BACKOFF,
