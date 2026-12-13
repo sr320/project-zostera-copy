@@ -584,3 +584,34 @@ def copynumber_cmd(bioproject, assembly, results, reference_dir, samples, min_ma
         click.echo(f"Already done (use --force to redo): {', '.join(res['skipped'])}")
     click.echo(f"Wrote {res['out_dir']}: {len(res['done'])} plant(s) now, "
                f"{len(res['done']) + len(res['skipped'])} in the cohort files")
+
+
+@main.command("merge-gannet")
+@click.option("--assembly", default=None,
+              help="Assembly the plants were aligned to (default: the registry's default).")
+@click.option("--results", default=None, type=click.Path(file_okay=False, exists=True),
+              help="Align workflow outdir (default: $ZOSTERA_RESULTS).")
+@click.option("--url-base", default=None, help="Default: url_base in data/data_host.yaml.")
+def merge_gannet_cmd(assembly, results, url_base):
+    """Add gannet's plants to this batch's QC table and copy number cohort files, before uploading.
+
+    Run after `zostera qc` and `zostera copynumber`, before the rsync to gannet
+    (bin/klone-upload.sbatch does all three). Reads gannet over HTTPS only.
+    """
+    import urllib.error
+
+    from zostera.mirror import load_data_host
+    from zostera.net import get_bytes
+    from zostera.reference import ReferenceError, bundle_name, resolve_assembly
+    from zostera.upload import UploadError, prepare
+
+    repo = _repo()
+    res_dir = _results_dir(results)
+    root = (url_base or load_data_host(repo).get("url_base") or "").rstrip("/")
+    if not root:
+        raise click.ClickException("data/data_host.yaml has no url_base; pass --url-base.")
+    try:
+        asm = bundle_name(resolve_assembly(repo, assembly))
+        prepare(res_dir, asm, root, get_bytes, log=click.echo)
+    except (UploadError, ReferenceError, urllib.error.URLError, OSError) as exc:
+        raise click.ClickException(str(exc)) from None

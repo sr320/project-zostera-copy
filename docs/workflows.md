@@ -359,18 +359,22 @@ nodes with the `klone_to_gannet` key that `~/.ssh/config` on klone names for
 `gannet` (checked 2026-12-09). Routing through raven or a desktop is slower and
 stalled for batch 1.
 
-`zostera qc` on klone writes a table of this batch's plants only, and
-`qc/alignment_qc.<ASSEMBLY>.tsv` on gannet holds every plant so far: add
-gannet's rows to klone's table before uploading, or the upload replaces them.
-The copy number cohort files are per BioProject, and each JGI plant is its own,
-so they do not collide.
+`zostera qc` and `zostera copynumber` on klone write tables of this batch's
+plants only, but two kinds of file on gannet cover more than one batch:
+`qc/alignment_qc.<ASSEMBLY>.tsv` (every plant) and each study's cohort files in
+`copynumber/<BIOPROJECT>/` (every plant of that study). A plain upload replaces
+them. `zostera merge-gannet` reads gannet over HTTPS and adds its plants to
+both before the copy; a plant in both keeps klone's row. `bin/klone-upload.sbatch`
+runs it, uploads, and fails unless a dry-run rsync then finds nothing left to copy:
 
 ```bash
-sbatch -A coenv -p compute -c 2 --mem 4G -t 8:00:00 -J zostera-upload -o zostera-upload-%j.log --wrap "cd /gscratch/srlab/$USER/zostera/results && rsync -a --partial --timeout=600 alignments depth runs qc copynumber gannet:/volume1/v1_web/project-zostera-copy/"
+sbatch bin/klone-upload.sbatch
 ```
 
-Check the files and sizes on gannet against klone. Once gannet has them, on
-klone remove the batch's work directory and results:
+Batches 1-7 each brought new studies, so their cohort files did not collide;
+batch 8 (2026-12-12) was the first to add plants to studies already on gannet.
+
+Once the job prints GANNET MATCHES KLONE, on klone remove the batch's work directory and results:
 
 ```bash
 rm -rf /gscratch/srlab/$USER/zostera/work /gscratch/srlab/$USER/zostera/results
