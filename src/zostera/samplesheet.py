@@ -22,7 +22,7 @@ import csv
 from collections.abc import Callable
 from pathlib import Path
 
-from zostera.mirror import SAMPLE_SHEET, ena_md5, wanted_files
+from zostera.mirror import _YES, SAMPLE_SHEET, ena_md5, wanted_files
 
 COLUMNS = ["sample_id", "sample_accession", "bioproject", "run_accession", "layout",
            "fastq_1", "fastq_2", "md5_1", "md5_2", "read_count"]
@@ -97,6 +97,46 @@ def build(repo: Path, accession: str, ledger: dict[str, dict], *,
     if odd:
         notes.append(f"{len(odd)} run(s) with more than two FASTQ files left out: {odd[:5]}")
     return rows, notes
+
+
+def plants(repo: Path, accessions: list[str], runs: list[str] | None = None) -> list[dict]:
+    """Plants with an included run in these BioProjects, by sample_id: {sample_id, bioproject}.
+
+    Read from metadata/samples.tsv alone, so a batch can be chosen before ENA is asked.
+    """
+    accs, want = set(accessions), set(runs or [])
+    seen = {(r["sample_id"], r["bioproject"]) for r in sample_table(repo)
+            if r["bioproject"] in accs and (r.get("include") or "").strip().lower() in _YES
+            and (not want or r["run_accession"] in want)}
+    return [{"sample_id": s, "bioproject": b} for s, b in sorted(seen)]
+
+
+def collect(plant_list: list[dict], build_one: Callable[[str], tuple], limit: int | None,
+            map_: Callable = map) -> tuple[list[dict], dict[str, tuple]]:
+    """Rows of the first `limit` plants (by sample_id) that have runs on gannet.
+
+    `build_one(accession)` returns (accession, rows, notes) and is called only for
+    the BioProjects of plants still needed, a wave at a time through `map_`, so a
+    ten-plant batch from the 201-BioProject JGI panel asks ENA about ten or so
+    BioProjects, not all of them. Returns the rows and each BioProject's result.
+    """
+    done: dict[str, tuple] = {}
+    rows: list[dict] = []
+    chosen: set[str] = set()
+    i = 0
+    while i < len(plant_list) and (limit is None or len(chosen) < limit):
+        need = len(plant_list) - i if limit is None else limit - len(chosen)
+        wave = plant_list[i:i + need]
+        new = list(dict.fromkeys(p["bioproject"] for p in wave if p["bioproject"] not in done))
+        for acc, result in zip(new, map_(build_one, new), strict=True):
+            done[acc] = result
+        for p in wave:
+            mine = [r for r in done[p["bioproject"]][1] if r["sample_id"] == p["sample_id"]]
+            if mine:
+                chosen.add(p["sample_id"])
+                rows += mine
+        i += len(wave)
+    return rows, done
 
 
 def aligned_url(base: str, row: dict, assembly: str) -> str:

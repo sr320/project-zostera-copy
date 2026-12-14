@@ -152,7 +152,7 @@ def test_cli_reads_each_ledger_from_gannet(repo, tmp_path, monkeypatch):
     res = CliRunner().invoke(main, ["samplesheet", "--accession", "PRJT", "--accession", "PRJU", "--out", str(out)])
     assert res.exit_code == 0, res.output
     assert sorted(u.rsplit("/raw/", 1)[1] for u in asked) == ["PRJT/mirror_manifest.tsv", "PRJU/mirror_manifest.tsv"]
-    assert "1 of 2 BioProject(s) have no run on gannet yet" in res.output
+    assert "1 of 2 BioProject(s) asked have no run on gannet yet" in res.output
     assert len(list(csv.DictReader(out.open(), delimiter="\t"))) == 4
 
 
@@ -164,6 +164,61 @@ def test_skip_aligned_leaves_out_plants_on_gannet(repo):
     assert done == ["JS201"]
     assert sorted({r["sample_id"] for r in kept}) == ["B_4", "SE_3"]
     assert "https://gannet.test/project/alignments/PRJT/JS201/JS201.ASM.cram" in present
+
+
+def test_plants_come_from_the_sample_table(repo):
+    got = [(p["sample_id"], p["bioproject"]) for p in samplesheet.plants(repo, ["PRJT", "PRJU"])]
+    assert got == [("B_4", "PRJT"), ("B_5", "PRJT"), ("JS201", "PRJT"), ("K_1", "PRJU"), ("SE_3", "PRJT")]
+    assert [p["sample_id"] for p in samplesheet.plants(repo, ["PRJT"], runs=["SRR3", "SRR7"])] == ["SE_3"]
+
+
+def test_collect_asks_only_for_the_plants_needed():
+    plant_list = [{"sample_id": s, "bioproject": b} for s, b in
+                  [("A", "P1"), ("B", "P2"), ("C", "P3"), ("D", "P4"), ("E", "P5")]]
+    have = {"P1": [], "P2": ["B"], "P3": ["C"], "P4": ["D"], "P5": ["E"]}   # P1 not mirrored
+    asked = []
+
+    def build_one(acc):
+        asked.append(acc)
+        return acc, [{"sample_id": s, "run_accession": "R" + s} for s in have[acc]], []
+
+    rows, results = samplesheet.collect(plant_list, build_one, 2)
+    assert [r["sample_id"] for r in rows] == ["B", "C"]
+    assert asked == ["P1", "P2", "P3"] and set(results) == {"P1", "P2", "P3"}
+    asked.clear()
+    rows, _ = samplesheet.collect(plant_list, build_one, None)
+    assert [r["sample_id"] for r in rows] == ["B", "C", "D", "E"] and len(asked) == 5
+
+
+def test_cli_skips_aligned_and_limits_before_ena(repo, tmp_path, monkeypatch):
+    import urllib.error
+
+    monkeypatch.setenv("ZOSTERA_REPO", str(repo))
+    fetched = []
+
+    def fetch(acc):
+        fetched.append(acc)
+        return REPORT[acc]
+
+    monkeypatch.setattr("zostera.mirror.fetch_run_report", fetch)
+    ledger = tmp_path / "ledger.tsv"
+    _write_ledger(ledger, ALL + ["SRR8_1.fastq.gz", "SRR8_2.fastq.gz"])
+
+    def get_text(url):
+        if "/raw/" in url:
+            return ledger.read_text()
+        raise urllib.error.HTTPError(url, 404, "not found", {}, None)
+
+    monkeypatch.setattr("zostera.net.get_text", get_text)
+    monkeypatch.setattr("zostera.net.url_exists", lambda u: "/PRJT/" in u)   # every PRJT plant aligned
+    monkeypatch.setattr("zostera.reference.resolve_assembly", lambda repo, a: "ASM")
+    monkeypatch.setattr("zostera.reference.bundle_name", lambda a: "ASM")
+    out = tmp_path / "next.tsv"
+    res = CliRunner().invoke(main, ["samplesheet", "--accession", "PRJT", "--accession", "PRJU",
+                                    "--skip-aligned", "--limit", "1", "--out", str(out)])
+    assert res.exit_code == 0, res.output
+    assert fetched == ["PRJU"]
+    assert [r["sample_id"] for r in csv.DictReader(out.open(), delimiter="\t")] == ["K_1"]
 
 
 def test_url_exists():
