@@ -36,8 +36,13 @@ class ENAError(RuntimeError):
     """A query returned nothing usable, or the project is not what was expected."""
 
 
+# ENA's portal API has outages where most calls return 500 for hours
+# (2026-12-13); wait longer than the default before giving up on one.
+BACKOFF = [5, 15, 45, 120, 300]
+
+
 def _get(url: str) -> str:
-    return get_text(url, timeout=TIMEOUT)
+    return get_text(url, timeout=TIMEOUT, backoff=BACKOFF)
 
 
 def _run_fields(extra: list[str] | None = None) -> list[str]:

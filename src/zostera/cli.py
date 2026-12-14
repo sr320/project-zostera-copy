@@ -401,7 +401,9 @@ def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs, skip_al
 
     Plants and runs come from metadata/samples.tsv (only runs marked include),
     files from ENA's run report, and a run is kept only when all its files are
-    in the gannet ledger with ENA's current MD5.
+    in the gannet ledger with ENA's current MD5. Aligned plants are left out
+    and --limit applied before ENA is asked, so only the BioProjects of the
+    plants needed are looked up.
     """
     import urllib.error
     from concurrent.futures import ThreadPoolExecutor
@@ -445,19 +447,7 @@ def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs, skip_al
         except samplesheet.SampleSheetError as exc:
             raise click.ClickException(str(exc)) from None
 
-    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        results = list(pool.map(one, accs))
-    rows, waiting = [], []
-    for acc, acc_rows, notes in results:
-        rows += acc_rows
-        if not acc_rows:
-            waiting.append(acc)
-            continue
-        for n in notes:
-            click.echo(click.style(f"note: {acc}: {n}", fg="yellow"), err=True)
-    if waiting and len(accs) > 1:
-        click.echo(click.style(f"note: {len(waiting)} of {len(accs)} BioProject(s) have no run on gannet yet",
-                               fg="yellow"), err=True)
+    plant_list = samplesheet.plants(repo, accs, list(runs) or None)
     done: list[str] = []
     if skip_aligned:
         from zostera.net import url_exists
@@ -468,15 +458,27 @@ def samplesheet_cmd(accessions, dataset, out, runs, limit, ledger, jobs, skip_al
             asm = bundle_name(resolve_assembly(repo, assembly))
         except ReferenceError as exc:
             raise click.ClickException(str(exc)) from None
-        urls = sorted({samplesheet.aligned_url(gbase, r, asm) for r in rows})
+        urls = sorted({samplesheet.aligned_url(gbase, p, asm) for p in plant_list})
         try:
             with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
                 present = {u for u, ok in zip(urls, pool.map(url_exists, urls), strict=True) if ok}
         except (urllib.error.URLError, OSError) as exc:
             raise click.ClickException(f"could not ask gannet which plants are aligned: {exc}") from None
-        rows, done = samplesheet.skip_aligned(rows, present.__contains__, gbase, asm)
+        plant_list, done = samplesheet.skip_aligned(plant_list, present.__contains__, gbase, asm)
         if done:
             click.echo(f"note: {len(done)} plant(s) already aligned on gannet, left out", err=True)
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        rows, results = samplesheet.collect(plant_list, one, limit, pool.map)
+    waiting = []
+    for acc, (_, acc_rows, notes) in results.items():
+        if not acc_rows:
+            waiting.append(acc)
+            continue
+        for n in notes:
+            click.echo(click.style(f"note: {acc}: {n}", fg="yellow"), err=True)
+    if waiting and len(results) > 1:
+        click.echo(click.style(f"note: {len(waiting)} of {len(results)} BioProject(s) asked have no run on "
+                               "gannet yet", fg="yellow"), err=True)
     rows = samplesheet.limit_samples(rows, limit)
     if not rows:
         what = f"{', '.join(accs[:3])}{'...' if len(accs) > 3 else ''}"
