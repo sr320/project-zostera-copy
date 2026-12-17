@@ -49,6 +49,8 @@ PANEL_NOTE = "JGI range-wide panel: one BioProject per plant, 16 locations on fo
 # Coastlines by longitude (PLAN.md 3.8, replicated gradients). Order is the chart's.
 COASTS = [("NE Pacific", -180, -100), ("NW Atlantic", -100, -30),
           ("NE Atlantic, Baltic, Mediterranean", -30, 60), ("NW Pacific", 100, 180)]
+# Order of the results table. metadata/samples.tsv names regions more finely than COASTS does.
+REGIONS = ["NE Pacific", "NW Atlantic", "NE Atlantic", "Baltic", "Mediterranean", "NW Pacific"]
 SITE_ROUND = 1   # decimals of a degree: plants within ~10 km count as one site
 
 
@@ -174,7 +176,12 @@ def mirror_summary(files: list[dict] | None, ledger: dict[str, dict] | None) -> 
         rows = [ledger[f["file"]] for f in files
                 if f["file"] in ledger and ena_md5(ledger[f["file"]]) == f["md5"]]
     sources = Counter(r.get("source") or "" for r in rows)
+    # The same files at ENA's sizes: gannet's copies are compressed differently, so only
+    # this can be compared with gb_planned.
+    have = {r["file"] for r in rows}
+    planned = [f for f in files or [] if f["file"] in have]
     return {"files": len(rows),
+            "gb_of_planned": round(sum(int(f["bytes"] or 0) for f in planned) / 1e9, 1),
             "gb": round(sum(int(r.get("bytes") or 0) for r in rows) / 1e9, 1),
             "runs": len({r.get("run_accession") for r in rows}),
             "from_ncbi": sources.get("ncbi_sra", 0),
@@ -186,6 +193,7 @@ def _combine_mirror(parts: list[dict | None]) -> dict | None:
     if any(m is None for m in parts):
         return None
     return {"files": sum(m["files"] for m in parts),
+            "gb_of_planned": round(sum(m["gb_of_planned"] for m in parts), 1),
             "gb": round(sum(m["gb"] for m in parts), 1),
             "runs": sum(m["runs"] for m in parts),
             "from_ncbi": sum(m["from_ncbi"] for m in parts),
@@ -252,9 +260,8 @@ def results_summary(qc_rows: list[dict] | None, cn_rows: list[dict] | None,
             "genome_cn_mad": _num(c.get("genome_cn_mad"), digits=3),
             "busco_pct": _num(c.get("busco_frac_cn_1.5_2.5"), 100, 1),
         })
-    order = [c for c, _, _ in COASTS]
-    plants.sort(key=lambda p: (order.index(p["region"]) if p["region"] in order else len(order),
-                               p["site"], p["sample_id"]))
+    plants.sort(key=lambda p: (REGIONS.index(p["region"]) if p["region"] in REGIONS else len(REGIONS),
+                               p["region"], p["site"], p["sample_id"]))
     return {"tier": RESULT_TIER, "qc_url": qc_url, "plants": plants,
             "flagged": sum(bool(p["flags"]) for p in plants),
             "with_cn": sum(p["genome_median_cn"] is not None for p in plants)}
@@ -305,6 +312,15 @@ def build(repo: Path, *, wanted: dict[str, list[dict] | None], ledgers: dict[str
         projects[next(i for i, x in enumerate(projects) if x["accession"] == PANEL_ID)] = \
             panel_row(members, inv, runs, panel, wanted, base)
 
+    if results:
+        aligned = Counter(p["bioproject"] for p in results["plants"])
+        for x in projects:
+            for row in [x, *x.get("sites", [])]:
+                row["aligned"] = sum(aligned[a] for a in row.get("members", [row["accession"]]))
+    for x in projects:
+        for row in [x, *x.get("sites", [])]:
+            row.pop("members", None)
+
     phases = load_phases(repo)
     known = [x for x in projects if x["gb_planned"] is not None]
     totals = {
@@ -317,6 +333,7 @@ def build(repo: Path, *, wanted: dict[str, list[dict] | None], ledgers: dict[str
         "planned_complete": len(known) == len(projects),
         "files_planned": sum(x["files_planned"] or 0 for x in projects),
         "mirrored_gb": round(sum((x["mirror"] or {}).get("gb", 0) for x in projects), 1),
+        "mirrored_gb_of_planned": round(sum((x["mirror"] or {}).get("gb_of_planned", 0) for x in projects), 1),
         "mirrored_files": sum((x["mirror"] or {}).get("files", 0) for x in projects),
         "projects_complete": sum(x["state"] == "complete" for x in projects if x["accession"] != PANEL_ID)
         + sum(m["state"] == "complete" for m in members),
@@ -366,6 +383,7 @@ def panel_row(members: list[dict], inv: dict, runs: list[dict], panel: set[str],
         files = None if any(f is None for f in fl) else [f for part in fl for f in part]
         row = _row(acc, note, i, files, _combine_mirror([m["mirror"] for m in ms]), None, None)
         row["bioprojects"] = len(ms)
+        row["members"] = [m["accession"] for m in ms]
         row["complete_projects"] = sum(m["state"] == "complete" for m in ms)
         return row
 

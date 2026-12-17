@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from zostera.cli import main
-from zostera.dashboard import build, coast, mirror_summary, results_summary, sites_by_coast
+from zostera.dashboard import build, coast, load_phases, mirror_summary, results_summary, sites_by_coast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADER = ["run_accession", "study_accession", "sample_accession", "scientific_name", "library_strategy",
@@ -104,7 +104,7 @@ def test_mirror_progress_and_state(repo):
         _row("R1", 1, "md5-R1-1"), _row("R1", 2, "md5-R1-2", source="fastq_ftp", date="2026-12-02"),
         _row("R2", 1, "stale-md5"),          # ENA changed it since: not counted
     ]}
-    assert mirror_summary(files, ledger) == {"files": 2, "gb": 2.0, "runs": 1, "from_ncbi": 1,
+    assert mirror_summary(files, ledger) == {"files": 2, "gb_of_planned": 2.0, "gb": 2.0, "runs": 1, "from_ncbi": 1,
                                              "from_ena": 1, "last_mirrored": "2026-12-02"}
     ledgers = {"PRJA": ledger, "PRJP1": _ledger(["P1"]), "PRJP2": {}, "PRJP3": _ledger(["P3"]),
                "PRJB": _ledger(["B1", "B2"])}
@@ -189,3 +189,32 @@ def test_build_carries_results(repo):
     assert data["results"] is res and data["totals"]["plants_aligned"] == 1
     data = build(repo, wanted=WANTED, ledgers=None, repo_url="u", url_base=None, now=NOW)
     assert data["results"] is None and data["totals"]["plants_aligned"] == 0
+
+
+def test_progress_uses_ena_sizes_not_gannets():
+    files = _files(["R1", "R2"])
+    ledger = {k: {**v, "bytes": "1500000000"} for k, v in _ledger(["R1"]).items()}   # compressed less tightly
+    m = mirror_summary(files, ledger)
+    assert (m["gb"], m["gb_of_planned"]) == (3.0, 2.0)
+
+
+def test_aligned_plants_are_counted_per_study_and_panel_site(repo):
+    res = results_summary([_qc("SD601", "PRJP1", "NE Pacific", "SD"), _qc("ZM1201", "PRJP3", "NE Atlantic", "ZM"),
+                           _qc("A1", "PRJA", "Baltic", "F")], [])
+    data = build(repo, wanted=WANTED, ledgers=None, repo_url="u", url_base=None, now=NOW, results=res)
+    a, panel, b = data["projects"]
+    assert (a["aligned"], panel["aligned"], b["aligned"]) == (1, 2, 0)
+    assert [s["aligned"] for s in panel["sites"]] == [1, 1] and "members" not in panel
+
+
+def test_each_region_is_one_block_in_the_results():
+    qc = [_qc("Z1", "P1", "Mediterranean", "ZM-Algeria"), _qc("Z2", "P2", "NE Atlantic", "ZM-Amsterdam"),
+          _qc("Z3", "P3", "Mediterranean", "ZM-Frontignan"), _qc("J1", "P4", "NW Pacific", "JN")]
+    got = [p["region"] for p in results_summary(qc, [])["plants"]]
+    assert got == ["NE Atlantic", "Mediterranean", "Mediterranean", "NW Pacific"]
+
+
+def test_phase_notes_are_read_to_their_end():
+    """An unquoted " #" starts a YAML comment and once hid half of a note."""
+    for ph in load_phases(REPO_ROOT):
+        assert ph["note"].rstrip().endswith("."), ph["id"]
