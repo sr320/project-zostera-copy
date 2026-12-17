@@ -166,7 +166,7 @@
 
   <section aria-labelledby="h-phases">
     <h2 id="h-phases">Phases</h2>
-    <p class="lede">From the plan. Phases 1 and 2 gate the rest: the truth set decides which structural variants short reads can call, and at what depth.</p>
+    <p class="lede">From the plan. Phases 1 and 2 gate the rest: the truth set decides which structural variants short reads can call, and at what depth. What each batch found is in the <a href="https://github.com/sr320/project-zostera-copy/blob/main/docs/batch_log.md">batch log</a>.</p>
     <div class="phases" id="phases"></div>
   </section>
 
@@ -187,13 +187,13 @@
   </section>
 
   <section aria-labelledby="h-projects">
-    <h2 id="h-projects">Reads on gannet</h2>
-    <p class="lede">One row per BioProject, in the order the nightly mirror on raven works through them, except JGI's range-wide panel: its 201 single-plant BioProjects are one row, opened by site. Illumina whole-genome runs only; sizes are ENA's, progress is read from each project's ledger on gannet.</p>
+    <h2 id="h-projects">Progress by study</h2>
+    <p class="lede">One row per BioProject, in the order the nightly mirror on raven works through them, except JGI's range-wide panel: its 201 single-plant BioProjects are one row, opened by site. Illumina whole-genome runs only; FASTQ GB is ENA's size, and the GB on gannet differ because the files are compressed differently. Aligned counts the plants with results on gannet.</p>
     <div class="card scroll">
       <table id="projects">
         <thead>
           <tr>
-            <th>BioProject</th><th>Taxa</th><th class="num">Plants</th><th class="num">Runs</th><th>Where</th>
+            <th>BioProject</th><th>Taxa</th><th class="num">Plants</th><th class="num">Aligned</th><th class="num">Runs</th><th>Where</th>
             <th class="num">FASTQ GB</th><th>On gannet</th><th>State</th>
           </tr>
         </thead>
@@ -250,14 +250,14 @@
   if (warns.length) { $("warn").hidden = false; $("warn").textContent = warns.join(" "); }
 
   // --- Tiles
-  const pct = t.gb_planned ? (100 * t.mirrored_gb) / t.gb_planned : 0;
+  const pct = t.gb_planned ? (100 * t.mirrored_gb_of_planned) / t.gb_planned : 0;
   const current = data.phases.filter((p) => p.status === "in_progress").map((p) => p.title);
   const sp = t.runs_by_species || {};
   const tiles = [
     { label: "Plants", value: fmt(t.plants), sub: `${fmt(t.runs)} runs · ${fmt(sp["Z. marina"])} <i>Z. marina</i>, ${fmt(sp.hybrid)} hybrid, ${fmt(sp["Z. pacifica"])} <i>Z. pacifica</i>` },
     { label: "BioProjects", value: fmt(t.projects), sub: `${fmt(t.countries)} countries, as deposited` },
     { label: "FASTQ to mirror", value: `${fmt(t.gb_planned / 1000, 1)} TB`, sub: `${fmt(t.files_planned)} files${t.planned_complete ? "" : " (incomplete)"}` },
-    { label: "On gannet", value: `${fmt(pct, pct && pct < 10 ? 1 : 0)}%`, sub: `${fmt(t.mirrored_gb, 1)} GB · ${fmt(t.projects_complete)} of ${fmt(t.projects)} projects complete` },
+    { label: "On gannet", value: `${fmt(pct, pct && pct < 10 ? 1 : 0)}%`, sub: `by size · ${fmt(t.mirrored_files)} of ${fmt(t.files_planned)} files · ${fmt(t.projects_complete)} of ${fmt(t.projects)} projects complete` },
     { label: "Plants aligned", value: data.results ? fmt(data.results.plants.length) : "—", sub: data.results ? `of ${fmt(t.plants)} · ${fmt(data.results.with_cn)} with copy number · ${fmt(data.results.flagged)} flagged` : "gannet QC table not read" },
     { label: "Phases done", value: `${fmt(t.phases_done)} of ${fmt(data.phases.length)}`, sub: current.length ? `now: ${esc(current.join(", "))}` : "" },
   ];
@@ -311,7 +311,7 @@
     const m = p.mirror;
     let mirror = `<span class="muted">—</span>`;
     if (m) {
-      const share = p.gb_planned ? Math.min(100, (100 * m.gb) / p.gb_planned) : 0;
+      const share = p.gb_planned ? Math.min(100, (100 * m.gb_of_planned) / p.gb_planned) : 0;
       const src = m.files ? ` · ${fmt(m.from_ncbi)} NCBI, ${fmt(m.from_ena)} ENA` : "";
       mirror = `<div class="mirror-cell"><div class="bar${p.state === "complete" ? " complete" : ""}" role="img" aria-label="${fmt(share)}% on gannet"><span style="width:${share}%"></span></div>` +
         `<div class="txt">${p.mirror_url && m.files ? `<a href="${esc(p.mirror_url)}">${fmt(m.gb, 1)} GB</a>` : `${fmt(m.gb, 1)} GB`} · ${fmt(m.files)} of ${fmt(p.files_planned)} files${src}</div></div>`;
@@ -322,6 +322,7 @@
     return `<td><div class="acc">${name}</div><div class="note">${esc(p.note)}</div>${p.sites ? `<button class="toggle" aria-expanded="false" aria-controls="panel-sites"><span class="chev" aria-hidden="true">▸</span>${fmt(p.sites.length)} sites</button>` : ""}</td>
       <td>${species}</td>
       <td class="num">${fmt(p.plants)}</td>
+      <td class="num">${p.aligned === p.plants ? "✓ " : ""}${fmt(p.aligned)}</td>
       <td class="num">${fmt(p.runs)}</td>
       <td class="where">${sub ? "" : where}</td>
       <td class="num">${fmt(p.gb_planned, 0)}</td>
