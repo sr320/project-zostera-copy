@@ -80,6 +80,66 @@ QC columns: `genome_median_cn` is the median copy number of passing windows
 noise; `busco_cn_mad` and `busco_frac_cn_1.5_2.5` are the negative control
 (BUSCO genes should sit at 2); `chrom_median_cn` is per chromosome.
 
+## Library noise: Atlantic Canada and `zostera cn-correct`
+
+GC correction and BUSCO normalisation leave one kind of error in place: noise
+that hits each gene in a fixed direction, more strongly in worse libraries. In
+Atlantic Canada (PRJNA891275, short inserts of 271-297 bp) the share of BUSCO
+genes within 1.5-2.5 ran from 99.4 % down to 73 %, and the further a plant's
+`busco_cn_mad` was above the study's cleaner plants, the further its genes
+strayed from the range-wide pattern, gene by gene, in the same direction. Gene
+GC (r = 0.09) and length (r = -0.08) do not explain it, so a stronger GC
+correction does nothing. Other studies do not show it.
+
+`zostera cn-correct` removes it for the studies listed in
+`data/cn_correction.yaml`, writing a second matrix beside the raw one:
+
+```
+copynumber/<BP>/<BP>.<ASM>.genes.q20.cn.corrected.tsv.gz   gene x plant, corrected
+copynumber/<BP>/<BP>.<ASM>.cn_correction.tsv               one row per plant
+```
+
+Method (src/zostera/cncorrect.py). Each gene's copy number is compared on a log2
+scale with its median over the reference plants (`jgi_range_wide`, 201 plants).
+Per gene, a straight line through the study's other plants gives how that
+deviation changes with `busco_cn_mad` (leaving the plant itself out, so its own
+genes do not set its correction), and the plant is moved back along it by its
+`busco_cn_mad` minus `noise0`, the lower quartile of the study's plants. Plants
+at or below `noise0` are unchanged; so are genes absent from the reference
+(median below 0.5). Only plants from the study's main region fit the lines:
+TSW_23 (Tsawwassen, on the Pacific coast) would be corrected if it were noisy
+(it is not), but never shapes the correction. The upload job runs it after `zostera merge-gannet`, over the whole
+cohort; to rerun on gannet's files from anywhere:
+
+```bash
+.venv/bin/zostera cn-correct --bioproject PRJNA891275 --results /tmp/cnc --from-gannet
+```
+
+`cn_correction.tsv` reports, per plant, `busco_cn_mad`, whether it was
+corrected, and before and after, over genes whose reference median is 1.5-2.5:
+the share within 1.5-2.5 and the median absolute log2 deviation from the
+reference; its header gives the reference plants' medians of both.
+
+Result on all 23 plants (2026-12-19): `noise0` 0.068; 16 plants corrected. The
+noisiest (JB33_18, JB38_19, GRB_11, SAC_2, MASI_1, SEPT_10) went from 73-81 %
+of single-copy genes within 1.5-2.5 to 94-97 %, and from a median deviation of
+0.19-0.23 to 0.08-0.11; the reference plants' medians are 92.4 % and 0.074.
+Checked against what the correction does not use: each noisy plant's
+correlation with the JGI NW Atlantic plants' pattern rose from 0.21-0.26 to
+0.31-0.40, the level of the clean Canada plants (0.34-0.45), and TSW_23 still
+matches the NE Pacific (r = 0.65) and not the NW Atlantic (r = -0.23). A
+study-wide fix (Canada median minus the NW Atlantic median, the first plan)
+was rejected: it writes the NW Atlantic pattern into every plant, made the
+cleanest plants worse, and left nothing independent to check against.
+
+Limits. A real difference in a gene that is larger in noisier plants would be
+partly removed; with 22 fitting plants and noise unrelated to site that is
+unlikely but not ruled out, which is why the raw matrix stays the primary
+file. Corrected values are gene level only: the 500 bp window tracks are not
+corrected. Canada plants still correlate with each other at about 0.67 after
+correction, but the seven cleanest, which are not changed, already do
+(0.65-0.77): that is shared regional biology, not leftover noise.
+
 ## First result: JS201 (raven, 2026-12-01)
 
 | | q0 | q20 |

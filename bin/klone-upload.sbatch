@@ -9,8 +9,10 @@
 #   1. keep this batch's own QC table as $base/alignment_qc.<ASM>.tsv.batch-only.<job>;
 #   2. `zostera merge-gannet`: add gannet's plants to the QC table and to the
 #      copy number cohort files of every study in the batch (HTTPS reads only);
-#   3. rsync to gannet (never --delete);
-#   4. a dry-run rsync, which must list nothing left to copy.
+#   3. `zostera cn-correct`: the noise-scaled gene copy number correction, for
+#      studies in the batch listed in data/cn_correction.yaml (HTTPS reads only);
+#   4. rsync to gannet (never --delete);
+#   5. a dry-run rsync, which must list nothing left to copy.
 #
 #SBATCH --job-name=zostera-upload
 #SBATCH --account=coenv
@@ -36,6 +38,7 @@ for d in "${dirs[@]}"; do [ -d "$d" ] || { echo "no $results/$d: run the batch, 
 echo "upload job ${SLURM_JOB_ID:-(not under Slurm)} on $(hostname), $(date -Is)"
 for f in qc/alignment_qc.*.tsv; do cp "$f" "$base/${f##*/}.batch-only.${SLURM_JOB_ID:-local}"; done
 zostera merge-gannet --results "$results"
+zostera cn-correct --results "$results"
 
 start=$(date +%s)
 rsync -a --partial --timeout=600 "${dirs[@]}" "$dest/"
