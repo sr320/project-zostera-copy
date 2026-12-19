@@ -578,3 +578,15 @@ def test_expected_records_per_mate():
     assert expected_records({**f, "library_layout": "SINGLE"}, 1) == 1000
     with pytest.raises(MirrorError, match="odd read_count"):
         expected_records({**f, "read_count": "1001"}, 2)
+
+
+def test_ncbi_success_removes_ena_partial_left_by_an_earlier_attempt(repo, ncbi, ena, tmp_path):
+    left = tmp_path / "staging" / ACC / "SRR1_1.fastq.gz.part"
+    left.parent.mkdir(parents=True)
+    left.write_bytes(ena.files["SRR1_1.fastq.gz"][:100])
+    other = tmp_path / "staging" / ACC / "SRR7_1.fastq.gz.part"      # another run's: left alone
+    other.write_bytes(b"x")
+    res = _run(repo, tmp_path, source="ncbi")
+    assert res["failed"] == [] and res["sources"] == {"ncbi_sra": 4, "ena": 0}
+    assert not left.exists() and other.exists()
+

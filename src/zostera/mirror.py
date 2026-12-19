@@ -780,11 +780,19 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
                 shutil.rmtree(work, ignore_errors=True)
                 shutil.rmtree(tmp / run, ignore_errors=True)
 
+        def drop_partials(acc: str, fs: list[dict]) -> None:
+            """Remove ENA partial downloads left by an earlier attempt once the run is published
+            another way: download() would only resume them, and nothing else ever removes them."""
+            for f in fs:
+                (staging / acc / f"{f['file']}.part").unlink(missing_ok=True)
+
         def one_run(acc: str, run: str, fs: list[dict], whole: bool, n_files: int) -> list[tuple[str, int, str]]:
             ncbi_problem = None
             if source == "ncbi" and whole:
                 try:
-                    return [(name, size, "ncbi_sra") for name, size in from_ncbi(acc, run, fs)]
+                    done = [(name, size, "ncbi_sra") for name, size in from_ncbi(acc, run, fs)]
+                    drop_partials(acc, fs)
+                    return done
                 except NcbiUnavailable as exc:
                     ncbi_problem = str(exc)
                     log(f"note {acc}/{run}: NCBI not used ({exc}); fetching from ENA")
