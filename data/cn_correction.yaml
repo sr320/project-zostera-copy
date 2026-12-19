@@ -1,0 +1,10 @@
+# Studies whose gene copy number gets the noise-scaled correction (docs/copynumber.md,
+# "Library noise"; src/zostera/cncorrect.py). The corrected matrix is written beside
+# the raw one, never in its place.
+reference_dataset: jgi_range_wide   # plants (metadata/samples.tsv dataset) that set the reference median and noise
+studies:
+  PRJNA891275:
+    note: >-
+      Atlantic Canada. Short-insert libraries; noisier plants stray further from the
+      range-wide pattern, gene by gene, in the same direction (BUSCO share 78-99 %).
+      Tested on all 23 plants, 2026-12-19 (docs/batch_log.md, batches 25-26).

@@ -257,7 +257,7 @@ projects:
   - accession: PRJNA887384
     note: Bodega Harbor and Tomales Bay, 240 plants at ~26x; 549 GB
   - accession: PRJNA891275
-    note: Atlantic Canada, James Bay, New England, Vancouver; 23 plants at 100-275x; 304 GB
+    note: Atlantic Canada, James Bay, New England, Vancouver; 23 plants at 100-275x; 304 GB; noisy libraries, gene copy number also given noise-corrected (docs/copynumber.md)
   - accession: PRJNA887464
     note: Bodega Harbor common garden; 15 runs, 49 GB
   - accession: PRJNA806459

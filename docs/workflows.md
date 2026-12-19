@@ -364,8 +364,10 @@ plants only, but two kinds of file on gannet cover more than one batch:
 `qc/alignment_qc.<ASSEMBLY>.tsv` (every plant) and each study's cohort files in
 `copynumber/<BIOPROJECT>/` (every plant of that study). A plain upload replaces
 them. `zostera merge-gannet` reads gannet over HTTPS and adds its plants to
-both before the copy; a plant in both keeps klone's row. `bin/klone-upload.sbatch`
-runs it, uploads, and fails unless a dry-run rsync then finds nothing left to copy:
+both before the copy; a plant in both keeps klone's row. For a study listed in
+`data/cn_correction.yaml`, `zostera cn-correct` then rewrites its noise-corrected
+gene matrix over the merged cohort ([copynumber.md](copynumber.md), Library
+noise). `bin/klone-upload.sbatch` runs both, uploads, and fails unless a dry-run rsync then finds nothing left to copy:
 
 ```bash
 sbatch bin/klone-upload.sbatch

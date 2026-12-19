@@ -588,6 +588,55 @@ def copynumber_cmd(bioproject, assembly, results, reference_dir, samples, min_ma
                f"{len(res['done']) + len(res['skipped'])} in the cohort files")
 
 
+@main.command("cn-correct")
+@click.option("--bioproject", "bioprojects", multiple=True,
+              help="Study to correct (repeatable; default: every study in data/cn_correction.yaml "
+                   "that has copy number under <results>/copynumber/).")
+@click.option("--assembly", default=None,
+              help="Assembly the plants were aligned to (default: the registry's default).")
+@click.option("--results", default=None, type=click.Path(file_okay=False),
+              help="Align workflow outdir with copynumber/ (default: $ZOSTERA_RESULTS).")
+@click.option("--from-gannet", is_flag=True,
+              help="Fetch the study's cohort files from gannet into <results>/copynumber/<BP>/ first.")
+@click.option("--url-base", default=None, help="Default: url_base in data/data_host.yaml.")
+@click.option("--jobs", default=8, show_default=True, help="Reference studies fetched at once.")
+def cn_correct_cmd(bioprojects, assembly, results, from_gannet, url_base, jobs):
+    """Noise-scaled correction of gene copy number for noisy studies (docs/copynumber.md, "Library noise").
+
+    Writes <BP>.<ASM>.genes.q20.cn.corrected.tsv.gz and <BP>.<ASM>.cn_correction.tsv
+    beside the raw cohort files. Reads the reference plants from gannet over HTTPS.
+    """
+    import urllib.error
+
+    from zostera.cncorrect import CorrectionError, load_config, run
+    from zostera.mirror import load_data_host
+    from zostera.net import get_bytes
+    from zostera.reference import ReferenceError, bundle_name, resolve_assembly
+
+    repo = _repo()
+    res_dir = _results_dir(results)
+    root = (url_base or load_data_host(repo).get("url_base") or "").rstrip("/")
+    if not root:
+        raise click.ClickException("data/data_host.yaml has no url_base; pass --url-base.")
+    try:
+        asm = bundle_name(resolve_assembly(repo, assembly))
+        studies = list(bioprojects) or [bp for bp in load_config(repo)["studies"]
+                                        if (res_dir / "copynumber" / bp).is_dir()]
+        if not studies:
+            click.echo("No study to correct under " + str(res_dir / "copynumber"))
+            return
+        for bp in studies:
+            res = run(res_dir, bp, asm, repo, root, get_bytes, from_gannet=from_gannet, jobs=jobs,
+                      log=click.echo)
+            show = ["sample", "region", "busco_cn_mad", "corrected", "sc_frac_cn_1.5_2.5_raw",
+                    "sc_frac_cn_1.5_2.5_corrected", "sc_dev_mad_raw", "sc_dev_mad_corrected"]
+            rows = sorted(res["summary"], key=lambda r: r["busco_cn_mad"])
+            click.echo(_table([{c: r[c] for c in show} for r in rows], show))
+            click.echo(f"Wrote {', '.join(res['written'])}")
+    except (CorrectionError, ReferenceError, urllib.error.URLError, OSError) as exc:
+        raise click.ClickException(str(exc)) from None
+
+
 @main.command("merge-gannet")
 @click.option("--assembly", default=None,
               help="Assembly the plants were aligned to (default: the registry's default).")
