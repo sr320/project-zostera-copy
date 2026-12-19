@@ -69,6 +69,16 @@ failed and says so. Add it to `exclude_runs` in `data/mirror_projects.yaml`,
 with the reason, so the nightly mirror stops fetching it; `--plan` lists
 excluded runs.
 
+First check that the run is not one of a whole project failing at exactly half
+ENA's read count. Some submitters' `read_count` counts each mate of a pair, not
+pairs: read_count x read length then equals `base_count`. PRJEB50028 (Norway)
+is one: every run failed every night from 2026-12-03 to 2026-12-19 with, for
+example, "11,596,736 records, ENA reports 23,193,472 reads" at both archives
+(ERR7994634: 40,679,684 x 151 bp = 6,142,632,284 bases). List such a project
+under `read_count_per_mate` in `data/mirror_projects.yaml` instead: each paired
+file must then hold read_count / 2 records, and the NCBI path still requires
+ENA's `base_count` to the base. Excluding the runs would drop the study.
+
 ## Once, before the first run
 
 On gannet, create the project directory (from raven, which has key access):

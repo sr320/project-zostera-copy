@@ -102,6 +102,12 @@ def excluded_runs(repo: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in (load_mirror_config(repo).get("exclude_runs") or {}).items()}
 
 
+def mate_counted(repo: Path) -> set[str]:
+    """Projects whose ENA read_count counts each mate of a pair (`read_count_per_mate` in
+    data/mirror_projects.yaml): their paired files hold read_count / 2 records each."""
+    return {str(a) for a in (load_mirror_config(repo).get("read_count_per_mate") or [])}
+
+
 def included_runs(repo: Path, accession: str) -> set[str] | None:
     """Runs metadata/samples.tsv marks `include` for this BioProject; None if it lists none of its runs.
 
@@ -154,6 +160,9 @@ def wanted_files(repo: Path, accession: str, library_strategies: list[str] | Non
         for field, counts in left_out.items():
             notes.append(f"not mirrored ({field.replace('_', ' ')}): {dict(sorted(counts.items()))}")
 
+    per_mate = accession in mate_counted(repo)
+    if per_mate:
+        notes.append(f"ENA's read_count counts each mate ({MIRROR_CONFIG}: read_count_per_mate)")
     files, no_fastq = [], []
     for r in sorted(kept, key=lambda x: x["run_accession"]):
         source, found, _dropped = run_fastq_files(r)
@@ -165,7 +174,8 @@ def wanted_files(repo: Path, accession: str, library_strategies: list[str] | Non
                           "file": url.rsplit("/", 1)[-1], "url": f"ftp://{url}", "md5": md5,
                           "bytes": size, "source": source, "read_count": r.get("read_count") or "",
                           "base_count": r.get("base_count") or "",
-                          "library_layout": r.get("library_layout") or ""})
+                          "library_layout": r.get("library_layout") or "",
+                          "read_count_per_mate": per_mate})
     if no_fastq:
         notes.append(f"{len(no_fastq)} run(s) have no usable FASTQ: {no_fastq[:5]}")
     names = [f["file"] for f in files]
@@ -497,13 +507,21 @@ def expected_records(f: dict, n_files: int) -> int | None:
     """FASTQ records this file must hold by ENA's read_count, or None when that cannot be said.
 
     A paired run's two files and a single-end run's one file each hold read_count
-    records; any other arrangement (one interleaved file, say) is not checked.
+    records; any other arrangement (one interleaved file, say) is not checked. For a
+    project listed under read_count_per_mate, ENA counts both mates, so each of a
+    paired run's two files holds read_count / 2 (and an odd read_count is an error).
     """
     if not f.get("read_count"):
         return None
     paired = (f.get("library_layout") or "").upper() == "PAIRED"
+    want = int(f["read_count"])
+    if paired and n_files == 2 and f.get("read_count_per_mate"):
+        if want % 2:
+            raise MirrorError(f"{f['file']}: ENA reports an odd read_count ({want}) for a project "
+                              f"whose read_count counts each mate")
+        return want // 2
     if (paired and n_files == 2) or (not paired and n_files == 1):
-        return int(f["read_count"])
+        return want
     return None
 
 
@@ -591,7 +609,9 @@ def convert_sra(sra: Path, outdir: Path, files: list[dict], *, tools: dict, thre
 
     Reads and bases must equal ENA's read_count / base_count for the run (an
     unpaired leftover file counts towards them and is then discarded, as the
-    ENA path drops it). Returns [{file, path, reads}] in mate order.
+    ENA path drops it); for a project whose read_count counts each mate, spots
+    must be half of it, and bases must still match exactly. Returns
+    [{file, path, reads}] in mate order.
     """
     run = sra.stem
     tmp.mkdir(parents=True, exist_ok=True)
@@ -618,8 +638,12 @@ def convert_sra(sra: Path, outdir: Path, files: list[dict], *, tools: dict, thre
     want_reads, want_bases = files[0].get("read_count"), files[0].get("base_count")
     if paired and counts[0][0] != counts[1][0]:
         raise NcbiUnavailable(f"mates differ: {counts[0][0]} vs {counts[1][0]} reads")
-    if want_reads and spots != int(want_reads):
-        raise NcbiUnavailable(f"{spots} spots, ENA reports {want_reads}")
+    if want_reads:
+        per_mate = paired and files[0].get("read_count_per_mate")
+        want_spots = int(want_reads) // 2 if per_mate else int(want_reads)
+        if spots != want_spots or (per_mate and int(want_reads) % 2):
+            raise NcbiUnavailable(f"{spots} spots, ENA reports {want_reads}"
+                                  + (" reads counting each mate" if per_mate else ""))
     if want_bases and bases != int(want_bases):
         raise NcbiUnavailable(f"{bases} bases, ENA reports {want_bases}")
     return [{"file": f["file"], "path": outdir / f["file"], "reads": c[0]}
