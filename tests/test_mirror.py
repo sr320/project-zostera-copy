@@ -27,6 +27,7 @@ from zostera.mirror import (
     MirrorError,
     SSHStore,
     download,
+    expected_records,
     mirror,
     plan_mirror,
     record_in_ledger,
@@ -51,6 +52,7 @@ class FakeENA:
         self.short_once: set[str] = set()   # end these early once, without an error
         self.corrupt: set[str] = set()      # serve wrong bytes every time
         self.ignore_range = False
+        self.read_count, self.base_count = "500", "4000"
         self.requests: list[tuple[str, str]] = []
 
     def md5(self, name):
@@ -64,7 +66,7 @@ class FakeENA:
             have = [n for n in names if n in self.files]
             rows.append({
                 "run_accession": run, "library_strategy": strategy, "library_layout": "PAIRED",
-                "tax_id": "29655", "instrument_platform": "ILLUMINA", "library_source": "GENOMIC", "read_count": "500", "base_count": "4000",
+                "tax_id": "29655", "instrument_platform": "ILLUMINA", "library_source": "GENOMIC", "read_count": self.read_count, "base_count": self.base_count,
                 "fastq_ftp": ";".join(f"{BASE}/{run}/{n}" for n in have),
                 "fastq_md5": ";".join(self.md5(n) for n in have),
                 "fastq_bytes": ";".join(str(len(self.files[n])) for n in have),
@@ -530,3 +532,49 @@ def test_cli_default_source_is_ncbi(repo, ncbi, tmp_path, monkeypatch):
                                     "--staging", str(tmp_path / "staging")])
     assert out.exit_code == 0, out.output
     assert "4 converted from NCBI, 0 from ENA" in out.output
+
+
+# --- projects whose ENA read_count counts each mate (read_count_per_mate) -------
+
+def _per_mate(repo):
+    cfg = repo / "data" / "mirror_projects.yaml"
+    cfg.write_text(cfg.read_text().replace("read_count_per_mate: [", f"read_count_per_mate: [{ACC}, "))
+
+
+def test_repo_config_lists_prjeb50028_as_mate_counted():
+    assert "PRJEB50028" in mirror_mod.mate_counted(REPO_ROOT)
+
+
+def test_per_mate_read_count_is_halved_on_the_ena_path(repo, ena, tmp_path):
+    ena.read_count = "1000"
+    res = _run(repo, tmp_path)
+    assert "500 records, ENA reports 1000" in dict(res["failed"])[f"{ACC}/SRR1"]
+    _per_mate(repo)
+    res = _run(repo, tmp_path)
+    assert res["failed"] == [] and len(res["mirrored"]) == 4
+    files, notes = wanted_files(repo, ACC)
+    assert all(f["read_count_per_mate"] for f in files)
+    assert any("counts each mate" in n for n in notes)
+
+
+def test_per_mate_read_count_on_the_ncbi_path_needs_exact_bases(repo, ncbi, ena, tmp_path):
+    _per_mate(repo)
+    ena.read_count = "1000"
+    res = _run(repo, tmp_path, source="ncbi")
+    assert res["failed"] == [] and res["sources"] == {"ncbi_sra": 4, "ena": 0}
+
+
+def test_per_mate_with_wrong_bases_falls_back_from_ncbi(repo, ncbi, ena, tmp_path):
+    _per_mate(repo)
+    ena.read_count, ena.base_count = "1000", "4004"
+    res = _run(repo, tmp_path, source="ncbi")
+    assert res["sources"] == {"ncbi_sra": 0, "ena": 4}
+
+
+def test_expected_records_per_mate():
+    f = {"file": "x_1.fastq.gz", "read_count": "1000", "library_layout": "PAIRED", "read_count_per_mate": True}
+    assert expected_records(f, 2) == 500
+    assert expected_records({**f, "read_count_per_mate": False}, 2) == 1000
+    assert expected_records({**f, "library_layout": "SINGLE"}, 1) == 1000
+    with pytest.raises(MirrorError, match="odd read_count"):
+        expected_records({**f, "read_count": "1001"}, 2)
