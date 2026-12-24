@@ -133,6 +133,16 @@ its free space and use `--jobs 1` for those projects.
 At 500 GB a night the whole set takes about twelve nights. A second copy started
 while one is running exits at once, and the exit code is 1 when any run failed.
 
+`--max-gb` counts gzipped sizes, but an NCBI conversion holds far more while it
+runs: the `.sra`, the uncompressed FASTQ (2 bytes a base plus up to ~150 bytes of
+headers a read, about 6x the gzipped size) and the new gzipped copy in staging,
+and fasterq-dump's scratch, about the FASTQ's size, in `--tmp`. A Baltic run of
+89 GB gzipped peaks near 690 GB in staging. Before each run starts, the mirror
+reserves that much on each disk, shared with the runs going at once, and skips the
+run (logged `skip`, listed as failed, tried again the next night) if it would leave
+less than `--min-free-gb` free. The staging disk on raven is shared and was 99 %
+full on 2026-12-23.
+
 | Option | Meaning |
 |---|---|
 | `--plan` | Show what is mirrored and what is left; download nothing |
@@ -143,6 +153,7 @@ while one is running exits at once, and the exit code is 1 when any run failed.
 | `--tmp DIR` | fasterq-dump scratch (default `<staging>/tmp`) |
 | `--limit-rate MB/s` | Total download cap across all jobs |
 | `--max-gb G` | Stop starting new runs once G GB (ENA's sizes) are queued in this run |
+| `--min-free-gb G` | Leave a run for a later night if it would take the staging or `--tmp` disk below G GB free (default 50) |
 | `--no-verify-remote` | Skip the MD5 on gannet |
 | `--dest DIR` | Mirror into a local directory instead (testing) |
 

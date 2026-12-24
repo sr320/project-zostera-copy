@@ -23,11 +23,14 @@ from click.testing import CliRunner
 import zostera.mirror as mirror_mod
 from zostera.cli import main
 from zostera.mirror import (
+    DiskRoom,
     LocalStore,
     MirrorError,
+    NoRoom,
     SSHStore,
     download,
     expected_records,
+    fastq_bytes,
     mirror,
     plan_mirror,
     record_in_ledger,
@@ -113,6 +116,14 @@ class _Resp:
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
     monkeypatch.setattr(mirror_mod, "_sleep", lambda s: None)
+
+
+@pytest.fixture(autouse=True)
+def disk(monkeypatch):
+    """A roomy fake disk, so no test depends on the free space of the machine it runs on."""
+    free = {"bytes": 10**15}
+    monkeypatch.setattr(mirror_mod, "_disk_free", lambda path: free["bytes"])
+    return free
 
 
 @pytest.fixture
@@ -590,3 +601,57 @@ def test_ncbi_success_removes_ena_partial_left_by_an_earlier_attempt(repo, ncbi,
     assert res["failed"] == [] and res["sources"] == {"ncbi_sra": 4, "ena": 0}
     assert not left.exists() and other.exists()
 
+
+
+# --- disk room ---------------------------------------------------------------------
+
+def test_fastq_estimate_covers_runs_measured_on_raven():
+    # (read_count, base_count, ENA gzipped bytes per mate) -> FASTQ bytes fasterq-dump wrote
+    for reads, bases, gz, wrote in ((586683469, 176005040700, (43553980122, 45163884055), 528678917424),
+                                    (1130987650, 341558270300, (82246941959, 84166774187), 849236414464)):
+        fs = [{"read_count": str(reads), "base_count": str(bases), "bytes": str(b)} for b in gz]
+        assert wrote <= fastq_bytes(fs) <= 1.3 * wrote
+    no_counts = [{"read_count": "", "base_count": "", "bytes": "7"}, {"read_count": "", "base_count": "", "bytes": "3"}]
+    assert fastq_bytes(no_counts) == 100
+
+
+def test_runs_in_progress_share_the_room(tmp_path, disk):
+    disk["bytes"] = 100
+    room = DiskRoom(floor=10)
+    first = room.reserve({tmp_path: 60}, "a")
+    with pytest.raises(NoRoom, match="b: needs 0 GB"):
+        room.reserve({tmp_path / "not" / "yet": 40}, "b")      # 100 - 60 - 10 leaves 30
+    room.release(first)
+    room.reserve({tmp_path: 40}, "b")
+
+
+def test_needs_on_one_disk_add_up(tmp_path, disk):
+    disk["bytes"] = 100
+    with pytest.raises(NoRoom):
+        DiskRoom(floor=0).reserve({tmp_path / "staging": 60, tmp_path / "tmp": 60}, "run")
+
+
+def test_ncbi_run_without_room_waits_for_a_later_run(repo, ncbi, ena, tmp_path, disk):
+    disk["bytes"] = 100_000    # the fixture's runs need about 180 kB each to convert
+    res = _run(repo, tmp_path, source="ncbi", min_free_gb=0)
+    assert res["mirrored"] == [] and len(res["failed"]) == 2
+    assert all("left for a later run" in why for _, why in res["failed"])
+    assert ena.requests == []                                  # no .sra fetched, no fall back to ENA
+    assert not (tmp_path / "staging" / ACC / "SRR1").exists()
+
+    disk["bytes"] = 10**15
+    res = _run(repo, tmp_path, source="ncbi", min_free_gb=0)
+    assert res["failed"] == [] and res["sources"] == {"ncbi_sra": 4, "ena": 0}
+
+
+def test_floor_is_kept_free(repo, ncbi, ena, tmp_path, disk):
+    disk["bytes"] = 50 * 10**9 + 100_000
+    res = _run(repo, tmp_path, source="ncbi")                  # default floor 50 GB
+    assert res["mirrored"] == [] and "keeping 50 GB free" in res["failed"][0][1]
+
+
+def test_ena_download_without_room_is_left_for_later(repo, ena, tmp_path, disk):
+    disk["bytes"] = 100
+    res = _run(repo, tmp_path, min_free_gb=0)
+    assert res["mirrored"] == [] and all("left for a later run" in why for _, why in res["failed"])
+    assert ena.requests == []

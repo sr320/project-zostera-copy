@@ -650,12 +650,83 @@ def convert_sra(sra: Path, outdir: Path, files: list[dict], *, tools: dict, thre
             for f, c in zip(files, counts, strict=True)]
 
 
+# --- disk room -----------------------------------------------------------------
+
+# fasterq-dump writes 2 bytes per base (sequence and quality) plus, per record, a
+# header repeated on the "+" line and four newlines. Measured on raven: 73 bytes
+# a record with short names (SRR9879341), 151 with full Illumina names
+# (SRR26321801); 160 keeps the estimate on the high side.
+FASTQ_RECORD_BYTES = 160
+MIN_FREE_GB = 50
+
+
+class NoRoom(MirrorError):
+    """A run would leave its disk below the floor; it is left for a later run."""
+
+
+def fastq_bytes(fs: list[dict]) -> int:
+    """Uncompressed FASTQ that fasterq-dump writes for a run, estimated from ENA's counts
+    (ten times the gzipped size when ENA gives none)."""
+    f = fs[0]
+    if not f.get("base_count") or not f.get("read_count"):
+        return 10 * sum(int(x["bytes"] or 0) for x in fs)
+    records = int(f["read_count"]) * (1 if f.get("read_count_per_mate") else len(fs))
+    return 2 * int(f["base_count"]) + FASTQ_RECORD_BYTES * records
+
+
+def _disk_free(path: Path) -> int:
+    return shutil.disk_usage(path).free
+
+
+def _existing(path: Path) -> Path:
+    path = Path(path).absolute()
+    while not path.exists():
+        path = path.parent
+    return path
+
+
+class DiskRoom:
+    """Room on each filesystem the mirror writes to, shared by the runs going at once.
+
+    A run asks for what it will hold at its peak before it starts, and gets it only if
+    the free space, less what runs in progress have asked for, less `floor` bytes kept
+    free for others on a shared disk, covers it. A run in progress counts in full
+    although part of it is already written (and so no longer free): this errs on the
+    side of caution.
+    """
+
+    def __init__(self, floor: int):
+        self.floor = floor
+        self.held: dict[int, int] = {}
+        self.lock = threading.Lock()
+
+    def reserve(self, needs: dict[Path, int], what: str) -> dict[int, int]:
+        by_dev: dict[int, list] = {}
+        for path, n in needs.items():
+            p = _existing(path)
+            by_dev.setdefault(p.stat().st_dev, [p, 0])[1] += n
+        with self.lock:
+            for dev, (p, n) in by_dev.items():
+                room = _disk_free(p) - self.held.get(dev, 0) - self.floor
+                if n > room:
+                    raise NoRoom(f"{what}: needs {n / 1e9:.0f} GB on {p}, which has {max(room, 0) / 1e9:.0f} GB "
+                                 f"to spare after keeping {self.floor / 1e9:.0f} GB free; left for a later run")
+            for dev, (_, n) in by_dev.items():
+                self.held[dev] = self.held.get(dev, 0) + n
+        return {dev: n for dev, (_, n) in by_dev.items()}
+
+    def release(self, held: dict[int, int]) -> None:
+        with self.lock:
+            for dev, n in held.items():
+                self.held[dev] -= n
+
+
 # --- the mirror ----------------------------------------------------------------
 
 def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int = 4,
            rate_mb: float | None = None, max_gb: float | None = None, verify_remote: bool = True,
            source: str = "ncbi", threads: int = 4, tmp: Path | None = None, verify_fastq: bool = True,
-           library_strategies=None, fetch_runs=None, opener=None,
+           library_strategies=None, fetch_runs=None, opener=None, min_free_gb: float = MIN_FREE_GB,
            log=print, today: str | None = None) -> dict:
     """Download, verify and upload what the plan says is missing; record each file in the ledger.
 
@@ -663,6 +734,12 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
     is taken as one .sra from NCBI's S3 bucket (MD5-checked), converted with
     fasterq-dump and checked against ENA's read and base counts; if any of that
     fails, or only some of a run's files are missing, its files come from ENA.
+
+    Before it starts, each run reserves the disk it will hold at its peak (for a
+    conversion: the .sra, the uncompressed FASTQ and its gzipped copy in staging, and
+    fasterq-dump's scratch, about the FASTQ's size, in `tmp`). A run that would leave
+    less than `min_free_gb` free on either disk is not started and fails with NoRoom,
+    without falling back to ENA, so the next run tries it again.
 
     Returns {"locked": bool, "plans", "mirrored": [...], "failed": [(what, reason)], "bytes": int,
     "sources": {"ncbi_sra": n, "ena": n}}.
@@ -701,6 +778,7 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
 
         ledger_lock = threading.Lock()
         throttle = Throttle(rate_mb * 1e6 if rate_mb else None)
+        room = DiskRoom(int(min_free_gb * 1e9))
 
         def publish(acc: str, row: dict, local: Path) -> int:
             size = local.stat().st_size
@@ -741,19 +819,30 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
 
         def from_ena(acc: str, fs: list[dict], n_files: int) -> list[tuple[str, int]]:
             """All of a run's missing files from ENA; none is published unless every one passes."""
-            locals_ = []
+            need = 0
+            for f in fs:
+                part = staging / acc / f"{f['file']}.part"
+                need += max(0, int(f["bytes"] or 0) - (part.stat().st_size if part.exists() else 0))
+            held = room.reserve({staging / acc: need}, f"{acc}/{fs[0]['run_accession']}")
             try:
-                for f in fs:
-                    locals_.append((f, fetch_ena(acc, f, n_files)))
-            except MirrorError:
-                for _, path in locals_:
-                    path.unlink(missing_ok=True)
-                raise
-            return [(f["file"], publish(acc, {**f, "ena_md5": f["md5"]}, path)) for f, path in locals_]
+                locals_ = []
+                try:
+                    for f in fs:
+                        locals_.append((f, fetch_ena(acc, f, n_files)))
+                except MirrorError:
+                    for _, path in locals_:
+                        path.unlink(missing_ok=True)
+                    raise
+                return [(f["file"], publish(acc, {**f, "ena_md5": f["md5"]}, path)) for f, path in locals_]
+            finally:
+                room.release(held)
 
         def from_ncbi(acc: str, run: str, fs: list[dict]) -> list[tuple[str, int]]:
             info = locate_sra(run)
             work = staging / acc / run
+            fq = fastq_bytes(fs)
+            gz = sum(int(f["bytes"] or 0) for f in fs)
+            held = room.reserve({work: int(info["bytes"] or 0) + fq + gz, tmp / run: fq}, f"{acc}/{run}")
             work.mkdir(parents=True, exist_ok=True)
             sra = work / f"{run}.sra"
             try:
@@ -779,6 +868,7 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
             finally:
                 shutil.rmtree(work, ignore_errors=True)
                 shutil.rmtree(tmp / run, ignore_errors=True)
+                room.release(held)
 
         def drop_partials(acc: str, fs: list[dict]) -> None:
             """Remove ENA partial downloads left by an earlier attempt once the run is published
@@ -798,6 +888,8 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
                     log(f"note {acc}/{run}: NCBI not used ({exc}); fetching from ENA")
             try:
                 return [(name, size, "ena") for name, size in from_ena(acc, fs, n_files)]
+            except NoRoom:
+                raise
             except MirrorError as exc:
                 if ncbi_problem:
                     raise MirrorError(f"{exc}; NCBI's copy also failed ({ncbi_problem}). If the deposited "
@@ -812,7 +904,7 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
                     done = fut.result()
                 except (MirrorError, OSError, subprocess.SubprocessError) as exc:
                     result["failed"].append((f"{acc}/{run}", str(exc)))
-                    log(f"FAIL {acc}/{run}: {exc}")
+                    log(f"{'skip' if isinstance(exc, NoRoom) else 'FAIL'} {acc}/{run}: {exc}")
                     continue
                 for name, size, src in done:
                     result["mirrored"].append(f"{acc}/{name}")
