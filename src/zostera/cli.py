@@ -52,6 +52,9 @@ def main():
 @click.option("--limit-rate", "rate_mb", default=None, type=float, help="Total download rate cap, MB/s.")
 @click.option("--max-gb", default=None, type=float,
               help="Stop starting new files once this much has been queued in this run.")
+@click.option("--min-free-gb", default=50, show_default=True, type=float,
+              help="Leave a run for later if it would take the staging or tmp disk below this much free "
+                   "(an NCBI run needs about 10x its gzipped size while it converts).")
 @click.option("--library-strategy", "library_strategies", multiple=True,
               help="Mirror runs with this ENA library_strategy (repeatable; default: those in "
                    "data/mirror_projects.yaml). Projects listed in metadata/samples.tsv use its include column.")
@@ -59,7 +62,7 @@ def main():
 @click.option("--no-verify-fastq", is_flag=True,
               help="Skip decompressing ENA downloads to check whole records and ENA's read count.")
 @click.option("--plan", "plan_only", is_flag=True, help="Show what is mirrored and what is left; download nothing.")
-def mirror_fastq_cmd(accessions, dest, staging, source, jobs, threads, tmp, rate_mb, max_gb,
+def mirror_fastq_cmd(accessions, dest, staging, source, jobs, threads, tmp, rate_mb, max_gb, min_free_gb,
                      library_strategies, no_verify_remote, no_verify_fastq, plan_only):
     """Prefetch public eelgrass FASTQ to the data host (gannet), verified and resumable.
 
@@ -88,7 +91,7 @@ def mirror_fastq_cmd(accessions, dest, staging, source, jobs, threads, tmp, rate
             plans = plan_mirror(repo, accs, store, library_strategies=list(library_strategies) or None)
         else:
             res = mirror(repo, accs, store, staging=Path(staging) if staging else default_staging(repo),
-                         jobs=jobs, rate_mb=rate_mb, max_gb=max_gb, verify_remote=not no_verify_remote, verify_fastq=not no_verify_fastq,
+                         jobs=jobs, rate_mb=rate_mb, max_gb=max_gb, min_free_gb=min_free_gb, verify_remote=not no_verify_remote, verify_fastq=not no_verify_fastq,
                          source=source, threads=threads, tmp=Path(tmp) if tmp else None,
                          library_strategies=list(library_strategies) or None, log=click.echo)
             if res["locked"]:
