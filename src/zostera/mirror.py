@@ -840,6 +840,14 @@ def mirror(repo: Path, accessions: list[str], store, *, staging: Path, jobs: int
         def from_ncbi(acc: str, run: str, fs: list[dict]) -> list[tuple[str, int]]:
             info = locate_sra(run)
             work = staging / acc / run
+            # Only one mirror runs at a time (mirror.lock), so a work dir that already exists was
+            # left by a conversion that was killed before its `finally` ran. Nothing resumes from
+            # it, and while it sits there its bytes count against the room this run reserves.
+            for stale in (work, tmp / run):
+                if stale.exists():
+                    gb = sum(p.stat().st_size for p in stale.rglob("*") if p.is_file()) / 1e9
+                    shutil.rmtree(stale, ignore_errors=True)
+                    log(f"note {acc}/{run}: removed {stale} ({gb:.1f} GB) left by an interrupted conversion")
             fq = fastq_bytes(fs)
             gz = sum(int(f["bytes"] or 0) for f in fs)
             held = room.reserve({work: int(info["bytes"] or 0) + fq + gz, tmp / run: fq}, f"{acc}/{run}")
