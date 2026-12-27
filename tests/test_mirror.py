@@ -644,6 +644,25 @@ def test_ncbi_run_without_room_waits_for_a_later_run(repo, ncbi, ena, tmp_path, 
     assert res["failed"] == [] and res["sources"] == {"ncbi_sra": 4, "ena": 0}
 
 
+def test_leftovers_of_an_interrupted_conversion_are_removed(repo, ncbi, ena, tmp_path):
+    # A conversion stopped by hand (raven, 2026-12-23) skips its `finally`; its work dir and
+    # tmp dir then stood in the way of every later run (SRR9879341: 1.1 TB, never cleared).
+    work = tmp_path / "staging" / ACC / "SRR1"
+    work.mkdir(parents=True)
+    (work / "SRR1_1.fastq").write_bytes(b"x" * 1000)
+    (work / "SRR1_1.fastq.gz").write_bytes(b"truncated")
+    scratch = tmp_path / "staging" / "tmp" / "SRR1"
+    scratch.mkdir(parents=True)
+    (scratch / "fasterq.tmp").write_bytes(b"y")
+    lines = []
+    res = mirror(repo, [ACC], LocalStore(tmp_path / "host"), staging=tmp_path / "staging",
+                 log=lines.append, today="2026-10-23", source="ncbi")
+    assert res["failed"] == [] and res["sources"] == {"ncbi_sra": 4, "ena": 0}
+    assert not work.exists() and not scratch.exists()
+    assert sum("left by an interrupted conversion" in line for line in lines) == 2
+    assert not any("SRR2" in line and "interrupted" in line for line in lines)
+
+
 def test_floor_is_kept_free(repo, ncbi, ena, tmp_path, disk):
     disk["bytes"] = 50 * 10**9 + 100_000
     res = _run(repo, tmp_path, source="ncbi")                  # default floor 50 GB

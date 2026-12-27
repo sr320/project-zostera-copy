@@ -143,6 +143,13 @@ run (logged `skip`, listed as failed, tried again the next night) if it would le
 less than `--min-free-gb` free. The staging disk on raven is shared and was 99 %
 full on 2026-12-23.
 
+A conversion's work dir (`staging/<accession>/<run>`) and scratch (`--tmp/<run>`)
+are removed when it ends. If the mirror is killed mid-conversion they stay behind,
+and nothing resumes from them, so the next run of that accession removes them
+first (logged `note ... left by an interrupted conversion`). Before this, the
+leftovers of two conversions stopped on 2026-12-23 (1.7 TB) took the room the
+runs needed and every later night skipped them.
+
 | Option | Meaning |
 |---|---|
 | `--plan` | Show what is mirrored and what is left; download nothing |
