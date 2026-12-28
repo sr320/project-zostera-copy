@@ -90,13 +90,29 @@ def build(repo: Path, accession: str, ledger: dict[str, dict], *,
             "run_accession": run, "layout": "PAIRED" if len(fs) == 2 else "SINGLE",
             "fastq_1": fs[0]["file"], "fastq_2": fs[1]["file"] if len(fs) == 2 else "",
             "md5_1": done[0]["md5"], "md5_2": done[1]["md5"] if len(fs) == 2 else "",
-            "read_count": fs[0].get("read_count", ""),
+            "read_count": _pairs(fs),
         })
     if not_mirrored:
         notes.append(f"{len(not_mirrored)} run(s) not (fully) on gannet yet: {not_mirrored[:5]}")
+        # A plant is aligned once, from every run it has: aligned from some of them, it would be
+        # marked done on gannet (--skip-aligned) and its other runs never added.
+        partial = sorted({table[run]["sample_id"] for run in not_mirrored} & {r["sample_id"] for r in rows})
+        if partial:
+            rows = [r for r in rows if r["sample_id"] not in set(partial)]
+            notes.append(f"{len(partial)} plant(s) left out until all their runs are on gannet: {partial[:5]}")
     if odd:
         notes.append(f"{len(odd)} run(s) with more than two FASTQ files left out: {odd[:5]}")
     return rows, notes
+
+
+def _pairs(fs: list[dict]) -> str:
+    """The sheet's read_count: records per FASTQ file (read pairs for a paired run), which the
+    align workflow sizes its chunks from. ENA's read_count is that, except for projects listed
+    under read_count_per_mate, whose read_count counts both mates of a pair."""
+    rc = fs[0].get("read_count") or ""
+    if rc and len(fs) == 2 and fs[0].get("read_count_per_mate"):
+        return str(int(rc) // 2)
+    return rc
 
 
 def plants(repo: Path, accessions: list[str], runs: list[str] | None = None) -> list[dict]:

@@ -101,6 +101,33 @@ def test_stale_ledger_rows_runs_and_limit(repo):
     assert {r["sample_id"] for r in samplesheet.limit_samples(rows, 2)} == {"B_4", "JS201"}
 
 
+def test_plant_with_a_run_not_yet_on_gannet_waits(repo):
+    # JS201 has two runs; with only SRR1 mirrored it would be aligned from SRR1 alone, marked
+    # done on gannet, and SRR2 never added (--skip-aligned leaves aligned plants out).
+    files = [f for f in ALL if not f.startswith("SRR2_2")]
+    rows, notes = samplesheet.build(repo, "PRJT", _ledger(files), fetch_runs=_fetch)
+    assert "JS201" not in {r["sample_id"] for r in rows}
+    assert {r["sample_id"] for r in rows} == {"B_4", "SE_3"}
+    assert any("left out until all their runs" in n and "JS201" in n for n in notes)
+    assert not any("left out until" in n and "B_5" in n for n in notes)   # nothing of B_5 to drop
+
+    rows, notes = samplesheet.build(repo, "PRJT", _ledger(files), runs=["SRR1"], fetch_runs=_fetch)
+    assert [r["run_accession"] for r in rows] == ["SRR1"]          # --run asks for that run alone
+    assert not any("left out until" in n for n in notes)
+
+
+def test_read_count_is_per_file_when_ena_counts_each_mate(repo):
+    cfg = repo / "data" / "mirror_projects.yaml"
+    cfg.write_text(cfg.read_text() + "read_count_per_mate: [PRJT]\n")
+    rows, _ = samplesheet.build(repo, "PRJT", _ledger(ALL), fetch_runs=_fetch)
+    by_run = {r["run_accession"]: r["read_count"] for r in rows}
+    assert by_run["SRR1"] == "50" and by_run["SRR4"] == "50"      # ENA's 100 counts both mates
+    assert by_run["SRR3"] == "100"                                 # single-end: one file, as ENA says
+    rows, _ = samplesheet.build(repo, "PRJU", _ledger(["SRR8_1.fastq.gz", "SRR8_2.fastq.gz"]),
+                                fetch_runs=_fetch)
+    assert rows[0]["read_count"] == "100"                          # other projects unchanged
+
+
 def test_accessions_for(repo):
     assert samplesheet.accessions_for(repo, dataset="kiel_seedlings") == ["PRJU"]
     assert samplesheet.accessions_for(repo, accessions=["PRJT"]) == ["PRJT"]

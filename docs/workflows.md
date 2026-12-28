@@ -320,7 +320,12 @@ export ZOSTERA_REFERENCE=/gscratch/srlab/$USER/zostera/reference ZOSTERA_RESULTS
 The sample sheet: the first ten JGI plants (by `sample_id`) that are on
 gannet and not yet aligned there. `--skip-aligned` asks gannet for each plant's
 CRAM, so the next batch's sheet, made the same way, picks up where this one
-stopped. It reads ENA and the gannet ledgers; a login node is fine for this:
+stopped. A plant waits until every one of its included runs is on gannet, so it
+is never aligned from part of its reads and then skipped as done. For projects
+whose ENA `read_count` counts both mates (`read_count_per_mate` in
+`data/mirror_projects.yaml`), the sheet's `read_count` is half of ENA's, the
+per-file count fastp's threads are sized from. It reads ENA and the gannet
+ledgers; a login node is fine for this:
 
 ```bash
 zostera samplesheet --dataset jgi_range_wide --skip-aligned --limit 10 --out samplesheets/klone-batch1.tsv
