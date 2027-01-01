@@ -191,6 +191,7 @@ def parse_lat_lon(text: str) -> tuple[str, str]:
 _REGION_BY_COUNTRY = {
     "Japan": "NW Pacific", "Finland": "Baltic", "Estonia": "Baltic", "Germany": "Baltic",
     "Norway": "NE Atlantic", "Netherlands": "NE Atlantic", "Sweden": "NE Atlantic",
+    "United Kingdom": "NE Atlantic", "Portugal": "NE Atlantic",
     "France": "Mediterranean", "Croatia": "Mediterranean", "Algeria": "Mediterranean",
 }
 
@@ -218,7 +219,7 @@ DATASETS = {
     "PRJNA701932": ("reference_clone_v3", "reference_clone"),
     "PRJNA41721": ("reference_clone_v1", "reference_clone"),
     "PRJNA887384": ("bodega_tomales", "population"),
-    "PRJNA891275": ("canada_atlantic", "population"),
+    "PRJNA891275": ("canada_atlantic", "pool"),
     "PRJNA887464": ("bodega_common_garden", "population"),
     "PRJNA806459": ("bodega_cultured_clones", "clonal"),
     "PRJEB50028": ("norway", "population"),
@@ -230,10 +231,41 @@ DATASETS = {
 }
 
 
+# Site coordinates (lat, lon) and equimolar pool size (shoots) for PRJNA891275
+# from Jeffery et al. 2024 (Evol Appl, doi:10.1111/eva.13671),
+# Data/allsites_coords.csv (collected 2021).
+PRJNA891275_SITES = {
+    "MASI": ("44.38990", "-64.27880", 50),
+    "SAC": ("44.39665", "-64.23598", 50),
+    "L3F": ("44.63534", "-63.29394", 50),
+    "SUM": ("46.36505", "-63.79397", 50),
+    "POK": ("47.78465", "-64.74825", 50),
+    "PRJ": ("43.87538", "-64.90092", 50),
+    "SAM": ("44.45540", "-63.58790", 50),
+    "NAH": ("42.42000", "-70.92000", 50),
+    "RIM": ("48.46688", "-68.51952", 41),
+    "SEPT": ("50.24064", "-66.51547", 39),
+    "GRB": ("43.07300", "-70.86400", 50),
+    "HEB": ("43.86807", "-64.96333", 50),
+    "PORT": ("43.66833", "-70.23891", 50),
+    "PETI": ("47.40533", "-61.82260", 49),
+    "NRIV": ("46.29690", "-60.61450", 50),
+    "EBAY": ("46.01493", "-60.38755", 50),
+    "POUL": ("45.58269", "-61.00286", 50),
+    "JB33": ("53.69680", "-79.12790", 30),
+    "JB38": ("53.28084", "-78.97416", 30),
+    "BUCK": ("48.59037", "-53.91452", 55),
+    "MELM": ("45.65389", "-62.50153", 54),
+    "TAYH": ("44.82054", "-62.57191", 50),
+    "TSW": ("49.00516", "-123.09348", 30),
+}
+
+
 def describe(bioproject: str, alias: str, rec: dict) -> dict[str, str]:
     """The curated columns for one sample, from its BioSample record and its study's naming."""
     d = {c: "" for c in ("sample_name", "dataset", "role", "site", "site_name", "source_group",
-                         "tidal_position", "expected_genet", "notes", "lat", "lon", "country", "region")}
+                         "tidal_position", "expected_genet", "collection_date", "notes", "lat",
+                         "lon", "country", "region")}
     geo = _val(rec, "geo_loc_name", "geographic location (country and/or sea)")
     d["country"], _, locality = (p.strip() for p in geo.partition(":"))
     d["lat"], d["lon"] = parse_lat_lon(rec.get("lat_lon", ""))
@@ -250,10 +282,41 @@ def describe(bioproject: str, alias: str, rec: dict) -> dict[str, str]:
         prefix = re.match(r"[A-Za-z]+", name).group()
         # Plants named ZM<number> come from six sites told apart only by locality.
         d["site"] = prefix if prefix != "ZM" else "ZM-" + (locality or d["country"]).replace(" ", "_")
+        if name.startswith("ZM15"):
+            d["site"] = "WN"
+            d["site_name"] = "Wales-North"
+            d["country"] = "United Kingdom"
+            if d["lon"] and float(d["lon"]) > 0:
+                d["lon"] = "-" + d["lon"]
+            notes.append(
+                "registered as Netherlands: Amsterdam (52.9907 N 4.4503 E) due to longitude sign error; "
+                "Yu et al. 2023 (doi:10.1038/s41477-023-01464-3) Supplementary Data Table 3 identifies "
+                "ZM1501-ZM1512 as Wales-North (WN)"
+            )
+        elif name.startswith("ZM16"):
+            d["site"] = "PO"
+            d["site_name"] = "Portugal (Ria Formosa)"
+            d["country"] = "Portugal"
+            if d["lon"] and float(d["lon"]) > 0:
+                d["lon"] = "-" + d["lon"]
+            notes.append(
+                "registered as Algeria (37.0142 N 7.4932 E) due to longitude sign error; "
+                "Yu et al. 2023 (doi:10.1038/s41477-023-01464-3) Supplementary Data Table 3 identifies "
+                "ZM1602-ZM1612 as southern Portugal (PO; NE Atlantic geography, clusters genetically with Mediterranean)"
+            )
         if prefix == "WAS":
-            notes.append("registered as USA: Oregon, but the coordinates are in Willapa Bay, Washington")
-        if prefix in {"BB", "BBMa", "BBMb"}:
-            notes.append("BB, BBMa and BBMb share one registered coordinate; what separates them is not registered")
+            d["site_name"] = "Washington (Willapa Bay)"
+            notes.append(
+                "registered as USA: Oregon, but coordinates (46.4740 N 124.0280 W) and Yu et al. 2023 "
+                "identify WAS as Willapa Bay, Washington"
+            )
+        if prefix in {"BBMa", "BBMb"}:
+            notes.append(
+                "JGI CSP 502951 Bodega Bay sample group not included in Yu et al. 2023's 16-population table; "
+                "shares registered coordinates with BB, do not treat as a separate spatial site"
+            )
+        elif prefix == "BB":
+            notes.append("shares registered coordinates with BBMa and BBMb; what separates them is not registered")
     else:
         d["dataset"], d["role"] = DATASETS[bioproject]
 
@@ -275,7 +338,17 @@ def describe(bioproject: str, alias: str, rec: dict) -> dict[str, str]:
     elif bioproject == "PRJNA891275":
         d["site"], d["site_name"] = d["sample_name"].rsplit("_", 1)[0], rec.get("title", "")
         d["source_group"] = _val(rec, "ecotype")
-        notes.append(f"no coordinates registered; nearest place registered: {locality}")
+        if d["site"] in PRJNA891275_SITES:
+            lat, lon, pool_n = PRJNA891275_SITES[d["site"]]
+            d["lat"], d["lon"] = lat, lon
+            d["collection_date"] = "2021"
+            notes.append(
+                f"Pool-seq ({pool_n} shoots pooled equimolarly; Jeffery et al. 2024, "
+                "doi:10.1111/eva.13671): do not use for diploid genotyping or genet assignment; "
+                "coordinates and 2021 collection year from study metadata"
+            )
+        else:
+            notes.append(f"no coordinates registered; nearest place registered: {locality}")
     elif bioproject == "PRJNA887464":
         d["site"] = "Bodega_Harbor"
         d["site_name"] = locality.split(", ")[-1]
@@ -285,7 +358,11 @@ def describe(bioproject: str, alias: str, rec: dict) -> dict[str, str]:
         notes.append("study title says two clones; genet read from the G/R prefix of the sample name")
     elif bioproject == "PRJEB50028":
         d["site"] = d["site_name"] = rec.get("description", "")
-        notes.append("library strategy registered as WGA; the sample record says only 'Illumina paired end'")
+        notes.append(
+            "ECOGENOME project (Center for Coastal Research, Univ. of Agder; RCN 280453); "
+            "registered as WGA, sample records say 'Illumina paired end'; "
+            "Batch 27 copy-number QC found no amplification depth bias (BUSCO CN MAD*sqrt(depth) = 0.42)"
+        )
     elif bioproject == "PRJNA972892":
         d["site"], d["expected_genet"] = "Angso", "Angso_clone_ramets"
         notes.append("five ramets of one clone per the study title; same site as PRJNA557092, same genet not registered")
@@ -356,7 +433,7 @@ def build_rows(runs: list[dict], biosamples: dict[str, dict[str, str]]) -> list[
     for r in runs:
         acc = r["sample_accession"]
         c, rec = curated[acc], biosamples[acc]
-        date = _val(rec, "collection_date") or (r.get("collection_date") or "")
+        date = _val(rec, "collection_date") or (r.get("collection_date") or "") or c["collection_date"]
         row = {
             "sample_id": ids[acc], "sample_accession": acc, "bioproject": r["study_accession"],
             "run_accession": r["run_accession"], "species": r["scientific_name"], "tax_id": r["tax_id"],

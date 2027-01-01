@@ -391,6 +391,48 @@ Record each batch's wall time, CPU hours (from the run's
 `runs/<name>/run_manifest.json` and `sacct`), and how long the FASTQ took to
 arrive from gannet: they size the rolling window.
 
+## Variant evidence (workflows/call)
+
+`workflows/call` takes aligned per-sample CRAM files and produces per-sample
+short-read structural variant evidence and SNP/indel gVCFs (PLAN.md 3.4), laid
+out to rsync straight onto gannet (`data/data_host.yaml`):
+
+```
+evidence/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.delly.bcf(.csi)
+evidence/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.manta.diploidSV.vcf.gz(.tbi)
+evidence/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.manta.candidateSmallIndels.vcf.gz(.tbi)
+evidence/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.cnvpytor.{pytor,tsv}
+evidence/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.snps.g.vcf.gz(.tbi)
+evidence/<BIOPROJECT>/<sample>/<sample>.<ASSEMBLY>.snps.stats.txt
+runs/<run name>/run_manifest.json, samplesheet.tsv
+```
+
+- **Sample sheet** (`--samplesheet`): tab-separated with required columns
+  `sample_id`, `bioproject`, `cram`, `crai` and optional `layout` (default
+  `PAIRED`), `role` (default `population`), `nuclear_depth`.
+- **CRAM source** (`ZOSTERA_CRAM_SOURCE` / `--cram_source`): bare filenames
+  resolve under `<cram_source>/<BIOPROJECT>/<sample>/<file>` (defaulting to
+  gannet over HTTPS); absolute paths and URLs are used directly.
+- **Organelles**: `NUCLEAR_REGIONS` excludes organelle scaffolds from
+  `features/organelles.bed` (keeping `_like` scaffolds) for `delly -x`,
+  `manta --callRegions`, and `bcftools -R`.
+- **Paired-end gating**: `DELLY_CALL` and `MANTA_CALL` run on `PAIRED` samples
+  only; `CNVPYTOR_CALL` and `BCFTOOLS_CALL` run on all samples.
+- **Pool-seq guard**: rows with `role=pool` (such as `PRJNA891275`, Jeffery et
+  al. 2024) are rejected by default so pooled DNA is never fed into diploid
+  calling or genet assignment. Pass `--allow_pools true` only if you intend to
+  override this.
+
+Run on klone, raven or the test fixtures:
+
+```bash
+sbatch bin/klone-head.sbatch call --samplesheet samplesheets/call-batch1.tsv
+```
+
+```bash
+nextflow run workflows/call -profile raven --samplesheet samplesheets/call-batch1.tsv
+```
+
 ## Testing
 
 ```bash

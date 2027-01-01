@@ -241,11 +241,14 @@ assemblies:
       - {role: genes_gff3, name: Zmar912-Mar1.v1.hap2.gff3.gz, bytes: 3977687, md5: 080c18b735ee1944d8f4efe462954a49, url: "https://ndownloader.figshare.com/files/53362208"}
 
   # Canadian BioGenome Project haplotype pair, NCBI, no annotation. Long reads
-  # in PRJNA1247564 (British Columbia and Nova Scotia plants; which one was
-  # assembled is not checked). Released under the Canadian BioGenome Project
-  # Open Data Release Policy, which has not been read yet (docs/data_use.md).
+  # in PRJNA1247564 (registered 2025-04-07; British Columbia and Nova Scotia
+  # plants, which one was assembled is not checked). Released under the CBP
+  # Open Data Release Policy (EBP-aligned: rapid INSDC sharing with a ~1-year
+  # first genome-wide publication window from release; docs/data_use.md).
+  # Assemblies dated 2026-08 -> assume reserved through ~2027-08; do not stage
+  # on gannet's public v1_web while reserved.
   - assembly_id: "laZosMari18_p1.1"
-    data_policy: "Canadian BioGenome Project Open Data Release Policy: not read yet; assume genome-wide analyses may be reserved"
+    data_policy: "Canadian BioGenome Project Open Data Release Policy (EBP-aligned): ~1-year first-publication window from 2026-08 release (~2027-08); extra pangenome haplotypes only, do not stage on public v1_web while reserved"
     ncbi_assembly_accession: "GCA_059996175.1"
     species: "Zostera marina"
     ncbi_taxid: 29655
@@ -255,7 +258,7 @@ assemblies:
     annotated: false
     source: ncbi
   - assembly_id: "laZosMari18_a1.1"
-    data_policy: "Canadian BioGenome Project Open Data Release Policy: not read yet; assume genome-wide analyses may be reserved"
+    data_policy: "Canadian BioGenome Project Open Data Release Policy (EBP-aligned): ~1-year first-publication window from 2026-08 release (~2027-08); extra pangenome haplotypes only, do not stage on public v1_web while reserved"
     ncbi_assembly_accession: "GCA_059996145.1"
     species: "Zostera marina"
     ncbi_taxid: 29655

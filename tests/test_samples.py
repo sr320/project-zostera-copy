@@ -149,3 +149,24 @@ def test_mirror_takes_exactly_the_included_runs():
     keep = included_runs(REPO, "PRJNA887384")
     assert len(keep) == 239 and "SRR21814109" not in keep
     assert included_runs(REPO, "PRJNA463024") == {r["run_accession"] for r in rows if r["bioproject"] == "PRJNA463024"}
+
+
+def test_committed_table_phase0_corrections():
+    rows = _committed()
+    zm15 = [r for r in rows if r["sample_alias"].startswith("ZM15")]
+    assert len(zm15) == 10
+    assert {(r["site"], r["site_name"], r["country"], r["region"], r["lon"]) for r in zm15} == {
+        ("WN", "Wales-North", "United Kingdom", "NE Atlantic", "-4.4503")
+    }
+    zm16 = [r for r in rows if r["sample_alias"].startswith("ZM16")]
+    assert len(zm16) == 11
+    assert {(r["site"], r["site_name"], r["country"], r["region"], r["lon"]) for r in zm16} == {
+        ("PO", "Portugal (Ria Formosa)", "Portugal", "NE Atlantic", "-7.4932")
+    }
+    was = [r for r in rows if r["sample_alias"].startswith("WAS")]
+    assert was and {r["site_name"] for r in was} == {"Washington (Willapa Bay)"}
+    pools = [r for r in rows if r["bioproject"] == "PRJNA891275"]
+    assert len(pools) == 23
+    assert all(r["role"] == "pool" and r["lat"] and r["lon"] and r["collection_date"] == "2021" for r in pools)
+    assert {r["region"] for r in pools if r["sample_id"] == "TSW_23"} == {"NE Pacific"}
+    assert {r["region"] for r in pools if r["sample_id"] != "TSW_23"} == {"NW Atlantic"}

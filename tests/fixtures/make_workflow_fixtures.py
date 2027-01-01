@@ -113,6 +113,13 @@ def main() -> None:
             m1 = write_fastq(r1, raw / f"{run}.fastq.gz")
             rows.append(f"{sample}\tSAM{sample}\tPRJTEST\t{run}\tSINGLE\t{run}.fastq.gz\t\t{m1}\t\t{len(r1)}")
     (OUT / "fixtures" / "samplesheet.tsv").write_text("\n".join(rows) + "\n")
+    call_rows = [
+        "sample_id\tbioproject\tlayout\trole\tcram\tcrai",
+        "S1\tPRJTEST\tPAIRED\tpopulation\tS1.TEST.cram\tS1.TEST.cram.crai",
+        "S2\tPRJTEST\tPAIRED\tpopulation\tS2.TEST.cram\tS2.TEST.cram.crai",
+        "S3\tPRJTEST\tSINGLE\tpopulation\tS3.TEST.cram\tS3.TEST.cram.crai",
+    ]
+    (OUT / "fixtures" / "call_samplesheet.tsv").write_text("\n".join(call_rows) + "\n")
     print(f"Wrote test bundle {bundle} and {len(runs)} runs under {raw}")
 
 

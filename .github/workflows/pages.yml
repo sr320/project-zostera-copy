@@ -2,7 +2,9 @@ name: Dashboard
 
 # Rebuilds site/data.json from the repository, ENA and the gannet mirror ledgers,
 # and publishes site/ to GitHub Pages. Mirror progress changes without a push to
-# main, hence the schedule. Adapted from project-herring-copy.
+# main, hence the schedule. Checks that gannet is reachable first so scheduled
+# runs during an outage retain the last published dashboard instead of
+# overwriting it with zeroes. Adapted from project-herring-copy.
 on:
   push:
     branches: [main]
@@ -22,22 +24,41 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      gannet_reachable: ${{ steps.gannet.outputs.reachable }}
     steps:
+      - name: Check gannet availability
+        id: gannet
+        run: |
+          if curl -fsSI --max-time 15 https://gannet.fish.washington.edu/v1_web/project-zostera-copy/qc/alignment_qc.Zmarina_668_v3.1.tsv >/dev/null 2>&1; then
+            echo "reachable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reachable=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::gannet is unreachable; skipping dashboard rebuild and Pages deploy so the live site retains its last known progress."
+          fi
       - uses: actions/checkout@v4
+        if: github.event_name != 'schedule' || steps.gannet.outputs.reachable == 'true'
       - uses: actions/setup-python@v5
+        if: github.event_name != 'schedule' || steps.gannet.outputs.reachable == 'true'
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev]"
-      - run: pytest -q
+      - if: github.event_name != 'schedule' || steps.gannet.outputs.reachable == 'true'
+        run: pip install -e ".[dev]"
+      - if: github.event_name != 'schedule' || steps.gannet.outputs.reachable == 'true'
+        run: pytest -q
       - name: Build site/data.json
+        if: steps.gannet.outputs.reachable == 'true'
         run: zostera build-dashboard
       - uses: actions/configure-pages@v5
+        if: steps.gannet.outputs.reachable == 'true'
       - uses: actions/upload-pages-artifact@v3
+        if: steps.gannet.outputs.reachable == 'true'
         with:
           path: site
 
   deploy:
     needs: build
+    if: needs.build.outputs.gannet_reachable == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

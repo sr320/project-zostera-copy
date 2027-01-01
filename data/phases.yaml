@@ -5,16 +5,18 @@ phases:
   - id: "0"
     title: Inventory
     status: in_progress
-    note: ENA run inventory taken 2026-12-01. Reference and California assemblies located 2026-12-01 (data/reference/genome_assemblies.yaml); v3.1 bundle verified and on gannet; the Zmar913-Mar3 bundle verified locally, not yet on gannet. Data use terms in docs/data_use.md. metadata/samples.tsv built 2026-12-01 (615 plants; open questions in docs/samples.md). Literature review still to do.
+    note: >-
+      ENA run inventory taken 2026-12-01. Reference and California assemblies located in data/reference/genome_assemblies.yaml; v3.1 bundle verified and on gannet; Zmar913-Mar3 verified locally. metadata/samples.tsv curated with source papers: JGI CSP 502951 (Yu et al. 2023) corrects ZM15 to Wales-North and ZM16 to Portugal; PRJNA891275 confirmed as Pool-seq with all 23 site coordinates (Jeffery et al. 2024); source citations and Canadian BioGenome Project data policy recorded in docs/data_use.md. Bio-ORACLE environmental layers and candidate gene literature review still to do.
   - id: 0b
     title: Mirror to gannet
     status: in_progress
-    note: Nightly from cron on raven since 2026-12-01 (--jobs 2, 500 GB a night); the test plant PRJNA463024 mirrored and verified first. Progress per study is in the table below.
+    note: >-
+      Nightly from cron on raven since 2026-12-01 (500 GB/night cap, disk-room reservation and interrupted-conversion cleanup added in PRs #52-#53). Twelve of fourteen study groups complete (212 of 214 BioProjects); only remaining PRJNA557092 runs and PRJNA1025927 wait. Paused during gannet/raven outage.
   - id: "1"
     title: Pilot
-    status: in_progress
+    status: done
     note: >-
-      Workflows, per-plant QC and copy number all run end to end on klone, with results on gannet (docs/batch_log.md has every batch). A batch of 40 plants at about 26x aligns in under 2 h. Still to do: a few plants from each study not yet sampled (Norway, the Finland, Aland, Kiel and Baltic studies), and the rolling window, which is not built, so batches are sized by hand and klone is cleared after each.
+      Workflows, per-plant QC, copy number, noise-scaled correction (zostera cn-correct) and klone compute-node uploads all verified end to end across 12 studies (docs/batch_log.md). A batch of 40 plants at ~26x aligns in under 2 h, and 466-483x Kiel seedlings complete cleanly under the 4.5 h ckpt limit. The Hyak rolling window is deferred to variant calling (workflows/call).
   - id: "2"
     title: Validation
     status: not_started
@@ -23,7 +25,7 @@ phases:
     title: Scale-out
     status: in_progress
     note: >-
-      Alignment, depth and copy number are running on Hyak ckpt-all, batch by batch. The JGI panel (201 plants) and the California truth set (21) are finished; Bodega/Tomales is under way. Per-sample evidence for structural variants has not been started. Known problem: the two Atlantic Canada plants run so far (MASI_1, SAC_2) carry no QC flag, but only 84-86 % of their BUSCO genes read near two copies, probably a library effect, so their per-gene copy number should not be compared with other studies; the rest of that study is on hold.
+      Alignment, depth and copy number are complete for 590 plants on gannet (589 of 613 included plants plus excluded mate-pair plant 8692; 54 flagged), covering every core spatial, population and California truth-set study; 24 deep clonal and reference-clone plants remain. Atlantic Canada (PRJNA891275, confirmed Pool-seq) is noise-corrected with zostera cn-correct, and Norway (PRJEB50028) shows no WGA depth bias. Per-sample SV and SNP calling workflow (workflows/call) is drafted and stub-tested, ready to run across CRAMs once gannet returns.
   - id: "4"
     title: Catalogue
     status: not_started

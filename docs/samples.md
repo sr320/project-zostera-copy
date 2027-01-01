@@ -36,7 +36,7 @@ asks NCBI and ENA for the BioSample records again and writes a new
 |---|---|
 | `sample_id` | The submitter's name for the plant, made path-safe. Prefixed with the BioProject where two plants would share a name ignoring case (the colour-named plants of PRJNA887464 and PRJNA972892) |
 | `sample_accession`, `bioproject`, `run_accession` | As registered |
-| `dataset`, `role` | Short label for the study, and `truth_set`, `reference_clone`, `population` or `clonal` |
+| `dataset`, `role` | Short label for the study, and `truth_set`, `reference_clone`, `population`, `pool` (PRJNA891275 Pool-seq) or `clonal` |
 | `species`, `tax_id` | As registered: 601 *Z. marina*, 13 hybrids, 1 *Z. pacifica* |
 | `site`, `site_name` | Site code and the registered place name |
 | `source_group` | The submitter's own grouping where there is one: bay (PRJNA887384), ecotype (PRJNA891275), treatment (PRJNA575339) |
@@ -63,30 +63,49 @@ asks NCBI and ENA for the BioSample records again and writes a new
 | Clonal sets (5 BioProjects) | 69 | 72 | 8 | 30–1,400x |
 | Reference clone (2 BioProjects) | 5 | 18 | 1 | 56–1,160x |
 
-One run is excluded: SRR21814109 (plant B_WP37S, PRJNA887384) is registered
-with 6,300 bases. That leaves 239 plants in that study and 728 runs to mirror.
+Four runs are excluded, leaving 613 included plants and 725 included runs to
+mirror: `SRR21814109` (plant `B_WP37S`, `PRJNA887384`, registered with 6,300
+bases) and three 4 kb mate-pair runs in `PRJNA41721` (`SRR351324` — plant
+`8692`, leaving no usable run for that plant — plus `SRR394067` and `SRR394068`
+of plant `9008`).
+
+## Resolved from source papers
+
+- **JGI panel `ZM15` and `ZM16` (longitude sign errors).** Yu et al. 2023
+  (*Nature Plants* 9:1207–1220, doi:10.1038/s41477-023-01464-3) Supplementary
+  Data Table 3 corrects two site registrations whose longitudes were stored
+  with a positive sign on BioSample:
+  - `ZM1501`–`ZM1512` (registered as Netherlands: Amsterdam, 52.9907 N
+    4.4503 E) are **Wales-North (`WN`)**, United Kingdom (`-4.4503`).
+  - `ZM1602`–`ZM1612` (registered as Algeria, 37.0142 N 7.4932 E) are
+    **Portugal (`PO`, Ria Formosa)** (`-7.4932`; NE Atlantic geography,
+    clusters genetically with the Mediterranean).
+- **JGI panel `WAS`.** Registered as USA: Oregon, but coordinates (46.4740 N
+  124.0280 W) and Yu et al. 2023 identify it as **Willapa Bay, Washington**.
+- **JGI panel `BBMa` and `BBMb`.** Part of JGI CSP 502951 but absent from
+  Yu et al. 2023's 16-population table. They share registered coordinates with
+  `BB` in Bodega Bay; do not treat them as separate spatial sites.
+- **`PRJNA891275` (Atlantic Canada / North America).** Confirmed as **Pool-seq**
+  (30–55 vegetative shoots pooled equimolarly per site, collected in 2021;
+  Jeffery et al. 2024, doi:10.1111/eva.13671), hence `role = pool`. Do not use
+  for diploid genotyping or genet assignment. All 23 site coordinates and the
+  2021 collection year are populated from the study's `Data/allsites_coords.csv`.
+- **`PRJEB50028` (Norway).** From the ECOGENOME project (Center for Coastal
+  Research, University of Agder; RCN 280453). Registered as WGA while sample
+  records say only "Illumina paired end"; Batch 27 copy-number QC found no
+  amplification depth bias (`BUSCO CN MAD × sqrt(depth) = 0.42`, lowest of any
+  study).
 
 ## Open questions
 
-These are recorded in `notes` and not resolved by anything registered:
+Still to resolve (recorded in `notes` where relevant):
 
-- **JGI panel sites.** There are 18 site groups, not 16: BB, BBMa and BBMb share
-  one coordinate in Bodega Bay, and the plants named ZM come from six sites told
-  apart only by locality. WAS is registered as Oregon but its coordinates are in
-  Willapa Bay, Washington. No plant has a collection date. The source paper's
-  supplement is needed for all of this.
-- **Algeria.** Eleven ZM plants are registered at 37.01 N 7.49 E, Algeria. That
-  is worth checking against the source paper before it is used as a site.
-- **PRJNA891275** has no coordinates; only a place name and the submitter's
-  ecotype. Region is taken from the ecotype.
-- **PRJEB50028** is registered as WGA. Its sample records say only "Illumina
-  paired end". Whether it was whole-genome amplified is still not known.
+- **JGI collection dates.** BioSample records carry no collection date; pull
+  from Yu et al. 2023's Supplementary Information PDF if needed.
 - **Expected genets.** PRJNA806459's two clones are read from the G and R
   prefixes of the sample names. Whether the two Ängsö sets (PRJNA557092,
   PRJNA972892) are one genet, and whether the v1 and v3.1 reference reads are,
   is not registered. The 12 mesocosm replicates of hybrid ZmarH1102 may be one
-  genet.
-- **PRJNA41721** has 16 runs over 3 BioSamples of the reference clone; library
-  types (some may be mate-pair) are not in the table.
-- **Not in the table:** environmental values per site (PLAN.md 3.1), and the
-  long reads of the truth set.
+  genet. (All will be tested directly via SNP identity in phase 2.)
+- **Not in the table:** environmental values per site (PLAN.md 3.1, e.g.
+  Bio-ORACLE), and the long reads of the truth set.
