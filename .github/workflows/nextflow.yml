@@ -1,8 +1,8 @@
 name: Nextflow
 
-# Stub runs of workflows/reference, workflows/align and workflows/call on the
-# simulated test fixtures: checks the DAG, channel logic and publish layout
-# (docs/workflows.md).
+# Stub runs of workflows/reference, workflows/align, workflows/call and
+# workflows/truthset on the simulated test fixtures: checks the DAG, channel
+# logic and publish layout (docs/workflows.md).
 on:
   push:
     branches: [main]
@@ -33,6 +33,7 @@ jobs:
       - run: nextflow run workflows/reference -profile test -stub
       - run: nextflow run workflows/align -profile test -stub
       - run: nextflow run workflows/call -profile test -stub
+      - run: nextflow run workflows/truthset -profile test -stub
       - name: Expected outputs
         run: |
           test -s results/test/reference/TEST/reference_workflow.json
@@ -50,3 +51,9 @@ jobs:
           ! test -f results/test/call/evidence/PRJTEST/S3/S3.TEST.manta.diploidSV.vcf.gz
           ! test -f results/test/call/evidence/PRJTEST/S3/S3.TEST.delly.bcf
           ls results/test/call/runs/*/run_manifest.json
+          test -f results/test/truthset/assemblies/TEST_QRY/TEST_QRY.vs.TEST.svim_asm.vcf.gz
+          test -f results/test/truthset/assemblies/TEST_QRY/TEST_QRY.vs.TEST.syri.vcf
+          test -f results/test/truthset/assemblies/TEST_QRY/TEST_QRY.vs.TEST.gene_coverage.tsv.gz
+          test -f results/test/truthset/assemblies/TEST_CTG/TEST_CTG.vs.TEST.svim_asm.vcf.gz
+          ! test -f results/test/truthset/assemblies/TEST_CTG/TEST_CTG.vs.TEST.syri.vcf
+          ls results/test/truthset/runs/*/run_manifest.json

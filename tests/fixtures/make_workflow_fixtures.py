@@ -120,6 +120,27 @@ def main() -> None:
         "S3\tPRJTEST\tSINGLE\tpopulation\tS3.TEST.cram\tS3.TEST.cram.crai",
     ]
     (OUT / "fixtures" / "call_samplesheet.tsv").write_text("\n".join(call_rows) + "\n")
+
+    # Tiny query assemblies for workflows/truthset -profile test.
+    qry_dir = OUT / "reference" / "TEST_QRY"
+    ctg_dir = OUT / "reference" / "TEST_CTG"
+    qry_dir.mkdir(parents=True, exist_ok=True)
+    ctg_dir.mkdir(parents=True, exist_ok=True)
+    inv_chr2 = ref["chr2"][:10_000] + revcomp(ref["chr2"][10_000:12_000]) + ref["chr2"][12_000:]
+    (qry_dir / "genomic.fna").write_text(
+        f">chr1 dup\n" + "\n".join(dup["chr1"][i:i + 60] for i in range(0, len(dup["chr1"]), 60)) + "\n"
+        f">chr2 inv\n" + "\n".join(inv_chr2[i:i + 60] for i in range(0, len(inv_chr2), 60)) + "\n"
+    )
+    ctg_seq = ref["chr1"][1_000:25_000]
+    (ctg_dir / "genomic.fna").write_text(
+        f">contig_1\n" + "\n".join(ctg_seq[i:i + 60] for i in range(0, len(ctg_seq), 60)) + "\n"
+    )
+    truth_rows = [
+        "assembly_id\tspecies\tlevel\tpreset\tfasta",
+        f"TEST_QRY\tZostera marina\tchromosome\tasm5\t{qry_dir / 'genomic.fna'}",
+        f"TEST_CTG\tZostera pacifica\tcontig\tasm10\t{ctg_dir / 'genomic.fna'}",
+    ]
+    (OUT / "fixtures" / "truthset_samplesheet.tsv").write_text("\n".join(truth_rows) + "\n")
     print(f"Wrote test bundle {bundle} and {len(runs)} runs under {raw}")
 
 

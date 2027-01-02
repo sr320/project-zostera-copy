@@ -1,0 +1,50 @@
+{
+  "source": "Bio-ORACLE v3.0 (Assis et al. 2024)",
+  "erddap_base": "https://erddap.bio-oracle.org/erddap/griddap",
+  "time_slice": "2010-01-01T00:00:00Z",
+  "snap_radii_deg": [
+    0.15,
+    0.4,
+    0.8
+  ],
+  "datasets": {
+    "sst": {
+      "dataset_id": "thetao_baseline_2000_2019_depthsurf",
+      "variables": {
+        "thetao_mean": "sst_mean_c",
+        "thetao_min": "sst_min_c",
+        "thetao_max": "sst_max_c",
+        "thetao_range": "sst_range_c"
+      }
+    },
+    "salinity": {
+      "dataset_id": "so_baseline_2000_2019_depthsurf",
+      "variables": {
+        "so_mean": "salinity_mean_psu",
+        "so_min": "salinity_min_psu",
+        "so_max": "salinity_max_psu",
+        "so_range": "salinity_range_psu"
+      }
+    },
+    "par": {
+      "dataset_id": "par_mean_baseline_2000_2020_depthsurf",
+      "variables": {
+        "par_mean_mean": "par_mean",
+        "par_mean_min": "par_min",
+        "par_mean_max": "par_max",
+        "par_mean_range": "par_range"
+      }
+    },
+    "kdpar": {
+      "dataset_id": "kdpar_mean_baseline_2000_2020_depthsurf",
+      "variables": {
+        "kdpar_mean_mean": "kdpar_mean",
+        "kdpar_mean_max": "kdpar_max"
+      }
+    }
+  },
+  "fetched_on": "2027-01-01",
+  "sites": 84,
+  "unique_coords": 79,
+  "missing_cells": 0
+}

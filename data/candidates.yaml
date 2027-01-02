@@ -1,0 +1,108 @@
+# Curated candidate gene families and published SV/CNV positive controls for
+# Zostera marina (PLAN.md 1, 3.6, 3.8). Mapped to Zmarina_668_v3.1 locus IDs
+# into metadata/candidate_genes.tsv by `zostera candidates --fetch`.
+version: "0.1.0"
+assembly: "Zmarina_668_v3.1"
+
+annotation_source:
+  url: "https://portal.nersc.gov/cfs/plant/phytozome_bundle/Zmarina/Zmarina_668_v3.1.P14.annotation_info.txt.gz"
+  filename: "Zmarina_668_v3.1.P14.annotation_info.txt.gz"
+
+published_sv_controls:
+  - id: chr01_california_inversion
+    type: inversion
+    chrom: Chr01
+    populations: "Southern and Central California (Zmar913-Mar3, Zmar912-Mar1.hap1, Zmar1017-Elk1); absent in Finland v3.1, Northern CA, and Z. pacifica"
+    source: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2), Fig. 2c"
+    role: "Phase 2 assembly-to-assembly and short-read inversion positive control"
+  - id: chr05_hemc_tandem_duplication
+    type: tandem_duplication
+    chrom: Chr05
+    gene_family: chlorophyll_heme_biosynthesis
+    pfams: [PF01379]
+    populations: "Two copies on Hap2-pacifica (Z. pacifica) vs single copy in Z. marina"
+    source: "Moore et al. 2025, Nature Plants 11:2409 (doi:10.1038/s41477-025-02142-2)"
+    role: "Phase 2 CNV / tandem duplication positive control"
+  - id: chr06_angso_somatic_deletion_candidate
+    type: deletion
+    chrom: Chr06
+    genes: [Zosma06g19120, Zosma06g19130]
+    populations: "PRJNA557092 Finland clone Module_19, 20, 21, 23 (and partly 22, 24)"
+    source: "Internal Batch 28 copy-number QC (docs/batch_log.md)"
+    role: "Candidate somatic deletion to confirm with breakpoints/depth once gannet returns"
+
+gene_families:
+  # Heat response
+  - axis: heat_response
+    family: hsf
+    label: "Heat shock transcription factors (HSF)"
+    pfams: [PF00447]
+    cite: "Olsen et al. 2016 (Nature 530:331); Ma et al. 2021 (F1000Research 10:289)"
+  - axis: heat_response
+    family: hsp70
+    label: "Heat shock protein 70 (HSP70)"
+    pfams: [PF00012]
+    cite: "Marín-Guirao et al. 2016 (Sci Rep 6:28615); Schiebelhut et al. 2023 (Mol Ecol)"
+  - axis: heat_response
+    family: hsp90
+    label: "Heat shock protein 90 (HSP90)"
+    pfams: [PF00183]
+    cite: "Marín-Guirao et al. 2016 (Sci Rep 6:28615)"
+  - axis: heat_response
+    family: hsp20_shsp
+    label: "Small heat shock proteins (HSP20/sHSP)"
+    pfams: [PF00011]
+    cite: "Olsen et al. 2016 (Nature 530:331); Schiebelhut et al. 2023 (Mol Ecol)"
+
+  # Osmoregulation and marine cell wall / DIC uptake
+  - axis: osmoregulation
+    family: na_h_exchanger
+    label: "Na+/H+ exchangers (SOS1/NHX)"
+    pfams: [PF00999]
+    cite: "Olsen et al. 2016 (Nature 530:331)"
+  - axis: osmoregulation
+    family: hkt_trkh
+    label: "High-affinity K+/Na+ transporters (HKT/TrkH)"
+    pfams: [PF02386]
+    cite: "Olsen et al. 2016 (Nature 530:331)"
+  - axis: osmoregulation
+    family: aquaporin_mip
+    label: "Aquaporins / major intrinsic proteins (MIP)"
+    pfams: [PF00230]
+    cite: "Olsen et al. 2016 (Nature 530:331)"
+  - axis: osmoregulation
+    family: sulfotransferase
+    label: "Sulfotransferases (marine cell-wall sulfated polysaccharides)"
+    pfams: [PF00685]
+    cite: "Olsen et al. 2016 (Nature 530:331)"
+  - axis: osmoregulation
+    family: carbonic_anhydrase
+    label: "Alpha- and beta-carbonic anhydrases (marine DIC/HCO3- uptake)"
+    pfams: [PF00194, PF00484]
+    cite: "Olsen et al. 2016 (Nature 530:331)"
+
+  # Light harvesting and chlorophyll/heme biosynthesis
+  - axis: light_harvesting
+    family: lhca_lhcb
+    label: "Chlorophyll a/b-binding light-harvesting complexes (LHCA/LHCB)"
+    pfams: [PF00504]
+    cite: "Olsen et al. 2016 (Nature 530:331); Moore et al. 2025 (Nat Plants 11:2409)"
+  - axis: light_harvesting
+    family: chlorophyll_heme_biosynthesis
+    label: "Chlorophyll/heme biosynthesis (HEMC/HEMA; includes Chr5 HEMC tandem dup)"
+    pfams: [PF01379, PF00745]
+    cite: "Moore et al. 2025 (Nat Plants 11:2409)"
+
+  # Flowering time
+  - axis: flowering_time
+    family: pebp_ft_tfl1
+    label: "PEBP florigen/antiflorigen family (ZmaFT2, ZmaFT4, ZmaFT9, ZmaTFL1a)"
+    pfams: [PF01161]
+    cite: "Nolan et al. 2025 (iScience 28:113082); Nolan et al. 2026 (Ecol Evol 16:e72942)"
+
+  # Pathogen defense
+  - axis: pathogen_defense
+    family: nlr_nb_arc
+    label: "NB-ARC / NLR immune receptors (contracted marine repertoire)"
+    pfams: [PF00931]
+    cite: "Olsen et al. 2016 (Nature 530:331)"

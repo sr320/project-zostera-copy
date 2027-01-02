@@ -4,9 +4,9 @@ version: "0.1.0"
 phases:
   - id: "0"
     title: Inventory
-    status: in_progress
+    status: done
     note: >-
-      ENA run inventory taken 2026-12-01. Reference and California assemblies located in data/reference/genome_assemblies.yaml; v3.1 bundle verified and on gannet; Zmar913-Mar3 verified locally. metadata/samples.tsv curated with source papers: JGI CSP 502951 (Yu et al. 2023) corrects ZM15 to Wales-North and ZM16 to Portugal; PRJNA891275 confirmed as Pool-seq with all 23 site coordinates (Jeffery et al. 2024); source citations and Canadian BioGenome Project data policy recorded in docs/data_use.md. Bio-ORACLE environmental layers and candidate gene literature review still to do.
+      ENA run inventory taken 2026-12-01. Reference and California assemblies located in data/reference/genome_assemblies.yaml; v3.1 bundle verified and on gannet; Zmar913-Mar3 verified locally. metadata/samples.tsv curated with source papers: JGI CSP 502951 (Yu et al. 2023) corrects ZM15 to Wales-North and ZM16 to Portugal; PRJNA891275 confirmed as Pool-seq with all 23 site coordinates (Jeffery et al. 2024); source citations and Canadian BioGenome Project data policy recorded in docs/data_use.md. Bio-ORACLE v3.0 site environmental layers (metadata/site_environment.tsv), published SV positive controls, and v3.1-mapped candidate gene families (metadata/candidate_genes.tsv, docs/candidates.md) are complete.
   - id: 0b
     title: Mirror to gannet
     status: in_progress

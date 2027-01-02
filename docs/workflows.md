@@ -426,11 +426,83 @@ runs/<run name>/run_manifest.json, samplesheet.tsv
 Run on klone, raven or the test fixtures:
 
 ```bash
+zostera call-samplesheet --dataset jgi_range_wide --skip-called --limit 40 --out samplesheets/call-batch1.tsv
+```
+
+```bash
+zostera call-samplesheet --accession PRJNA463024 --full-depth --qc alignment_qc.Zmarina_668_v3.1.tsv
+```
+
+`zostera call-samplesheet` reads `metadata/samples.tsv` and
+`alignment_qc.<ASSEMBLY>.tsv` (local via `--qc` or `--results`, else gannet
+over HTTPS), drops `role=pool` rows unless `--include-pools` is set, prefers
+`.ds40.cram` copies when listed in `downsampled_to` (pass `--full-depth` to
+keep full-depth CRAMs), and supports `--skip-called` and `--exclude-flagged` /
+`--exclude-flag`.
+
+```bash
 sbatch bin/klone-head.sbatch call --samplesheet samplesheets/call-batch1.tsv
 ```
 
 ```bash
 nextflow run workflows/call -profile raven --samplesheet samplesheets/call-batch1.tsv
+```
+
+## Genet assignment (zostera genets)
+
+`zostera genets` identifies clonal ramets from a merged multi-sample SNP VCF
+(`.vcf` or `.vcf.gz`), clusters samples into genets by pairwise IBS and
+opposite-homozygote rate (`0/0` vs `1/1`), and picks one representative per
+genet (preferring unflagged plants with the highest measured nuclear depth
+from `--qc`):
+
+```bash
+zostera genets --vcf cohort.snps.vcf.gz --out-dir results/genets --qc alignment_qc.Zmarina_668_v3.1.tsv
+```
+
+It skips `role=pool` samples (such as `PRJNA891275`) unless `--include-pools`
+is set, and writes `genets.tsv`, `pairwise_ibs.tsv.gz`, and
+`genets_summary.json` (including `expected_genet` split/merge checks and
+single-linkage chaining warnings).
+
+## Assembly truth set (workflows/truthset)
+
+`workflows/truthset` aligns query assemblies (such as the 11 California
+assemblies on Figshare, `data/reference/genome_assemblies.yaml`) against the
+primary reference (`Zmarina_668_v3.1`) to build the Phase 2 assembly-based SV
+truth set and gene presence/absence table (PLAN.md 3.4, 3.6):
+
+```
+assemblies/<ID>/<ID>.vs.<REF>.bam(.bai)
+assemblies/<ID>/<ID>.vs.<REF>.svim_asm.{vcf.gz,vcf.gz.tbi,summary.tsv}
+assemblies/<ID>/<ID>.vs.<REF>.syri.{vcf,out,summary}    # level == chromosome only
+assemblies/<ID>/<ID>.vs.<REF>.gene_coverage.tsv.gz
+runs/<run name>/run_manifest.json, samplesheet.tsv
+```
+
+- **Fetch and build sample sheet:**
+
+```bash
+zostera fetch-reference --assembly Zmar913-Mar3
+zostera truthset-samplesheet --source figshare --out samplesheets/truthset.tsv
+```
+
+- `zostera truthset-samplesheet` uses `asm5` for *Z. marina* and `asm10` for
+  *Z. pacifica* / hybrids, and skips assemblies under a reservation or
+  first-publication window (`laZosMari18_*`) unless `--include-reserved` is
+  passed.
+- **`SyRI` chromosome subsetting:** `PREPARE_SYRI` subsets reference, query,
+  and BAM to shared sequences matching `syri_chrom_regex` (`^Chr[0-9]+$`) so
+  unanchored scaffold name collisions (e.g. `scaffold_7` is 9.1 Mb in `v3.1`
+  vs 160 kb in `Zmar913-Mar3`) cannot break `SyRI`.
+- Run on klone or raven:
+
+```bash
+sbatch bin/klone-head.sbatch truthset --samplesheet samplesheets/truthset.tsv
+```
+
+```bash
+nextflow run workflows/truthset -profile raven --samplesheet samplesheets/truthset.tsv
 ```
 
 ## Testing

@@ -4,10 +4,11 @@
 #   sbatch bin/klone-head.sbatch align --samplesheet samplesheets/klone-batch1.tsv
 #   sbatch bin/klone-head.sbatch align --samplesheet samplesheets/klone-batch1.tsv -resume
 #   sbatch bin/klone-head.sbatch call --samplesheet samplesheets/call-batch1.tsv
+#   sbatch bin/klone-head.sbatch truthset --samplesheet samplesheets/truthset.tsv
 #
 # Submit from the repo checkout (/gscratch/srlab/$USER/github/project-zostera-copy)
 # on a klone login node. The first argument is
-# the workflow (align, call or reference); the rest go to `nextflow run`. Tasks go
+# the workflow (align, call, reference or truthset); the rest go to `nextflow run`. Tasks go
 # to ckpt-all through the klone profile; this job only drives them, so it
 # runs on a non-preemptible partition (a preempted head job stops the run).
 # The partition order is white-whale's: coenv compute first; when it is full,
@@ -25,11 +26,11 @@
 #SBATCH --output=zostera-head-%j.log
 set -euo pipefail
 
-workflow=${1:?usage: sbatch bin/klone-head.sbatch <align|call|reference> [nextflow args]}
+workflow=${1:?usage: sbatch bin/klone-head.sbatch <align|call|reference|truthset> [nextflow args]}
 shift
 case $workflow in
-  align|call|reference) ;;
-  *) echo "unknown workflow: $workflow (align, call or reference)" >&2; exit 2 ;;
+  align|call|reference|truthset) ;;
+  *) echo "unknown workflow: $workflow (align, call, reference or truthset)" >&2; exit 2 ;;
 esac
 
 # Everything on the lab fileset, never /gscratch/scrubbed: its shared quota
@@ -51,7 +52,7 @@ command -v nextflow >/dev/null || { echo "nextflow is not on PATH (see docs/work
 if [ "$workflow" = "align" ]; then
   [ -d "$ZOSTERA_REFERENCE/Zmarina_668_v3.1/bwamem2" ] || {
     echo "no bwa-mem2 index under $ZOSTERA_REFERENCE/Zmarina_668_v3.1; run workflows/reference first" >&2; exit 1; }
-elif [ "$workflow" = "call" ]; then
+elif [ "$workflow" = "call" ] || [ "$workflow" = "truthset" ]; then
   [ -f "$ZOSTERA_REFERENCE/Zmarina_668_v3.1/genomic.fna.fai" ] || {
     echo "no FASTA index under $ZOSTERA_REFERENCE/Zmarina_668_v3.1; run workflows/reference first" >&2; exit 1; }
 fi
